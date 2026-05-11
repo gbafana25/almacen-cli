@@ -1,0 +1,58 @@
+use std::{time::Duration};
+
+use reqwest::Client;
+
+use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}};
+
+pub struct ApiClient {
+    client: Client,
+    base_url: String,
+}
+
+impl ApiClient {
+    pub fn new(base_url: String) -> Result<Self, reqwest::Error> {
+        let client = Client::builder()
+            .timeout(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(90))
+            .pool_max_idle_per_host(10)
+            .build()?;
+
+        Ok(Self { client, base_url })
+    }
+
+    pub async fn login(&self, login_request: LoginRequest) -> Result<LoginResponse, reqwest::Error> {
+        let url = format!("{}/login", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .json(&login_request)
+            .send()
+            .await?;
+
+        response.json::<LoginResponse>().await
+    }
+
+    pub async fn signup(&self, signup_request: SignupRequest) -> Result<UserResponse, reqwest::Error> {
+        let url = format!("{}/signup", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .json(&signup_request)
+            .send()
+            .await?;
+
+        response.json::<UserResponse>().await
+    }
+
+    pub async fn create_device(&self, device_request: CreateDeviceRequest) -> Result<DeviceResponse, reqwest::Error> {
+        let url = format!("{}/create-device", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .json(&device_request)
+            .send()
+            .await?;
+
+        response.json::<DeviceResponse>().await
+    }
+}
