@@ -1,6 +1,7 @@
 use std::{time::Duration};
 
 use reqwest::Client;
+use uuid::Uuid;
 
 use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}};
 
@@ -54,5 +55,17 @@ impl ApiClient {
             .await?;
 
         response.json::<DeviceResponse>().await
+    }
+
+    pub async fn get_devices(&self, user_id: Uuid) -> Result<Vec<DeviceResponse>, reqwest::Error> {
+        let url = format!("{}/devices/{}", self.base_url, user_id);
+
+        let response = self.client
+            .get(&url)
+            .send()
+            .await?;
+
+        response.json::<Vec<DeviceResponse>>().await
+        
     }
 }
