@@ -3,7 +3,7 @@ use std::{time::Duration};
 use reqwest::Client;
 use uuid::Uuid;
 
-use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}};
+use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, VaultResponse}};
 
 pub struct ApiClient {
     client: Client,
@@ -67,5 +67,28 @@ impl ApiClient {
 
         response.json::<Vec<DeviceResponse>>().await
         
+    }
+
+    pub async fn create_vault(&self, vault_request: CreateVaultRequest) -> Result<VaultResponse, reqwest::Error> {
+        let url = format!("{}/vaults", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .json(&vault_request)
+            .send()
+            .await?;
+
+        response.json::<VaultResponse>().await
+    }
+
+    pub async fn get_vaults(&self, user_id: Uuid) -> Result<Vec<VaultResponse>, reqwest::Error> {
+        let url = format!("{}/vaults/{}", self.base_url, user_id);
+
+        let response = self.client
+            .get(&url)
+            .send()
+            .await?;
+
+        response.json::<Vec<VaultResponse>>().await
     }
 }
