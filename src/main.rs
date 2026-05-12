@@ -1,6 +1,7 @@
 use crate::api::api_client;
 pub mod api;
 pub mod models;
+pub mod storage;
 
 fn main() {
     println!("Hello, world!");
