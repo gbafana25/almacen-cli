@@ -1,1 +1,1 @@
-mod state_storage;
+pub mod state_storage;

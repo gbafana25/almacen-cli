@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 const TABLE: TableDefinition<&str, &str> = TableDefinition::new("app_data");
+const BYTETABLE: TableDefinition<&str, Vec<u8>> = TableDefinition::new("raw_app_data");
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct EncryptedItem {
@@ -57,9 +58,31 @@ impl AppConfig {
 
     pub fn write_string_value(&self, key: &str, value: &str) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
-        let mut table = write_txn.open_table(TABLE)?;
-        table.insert(key, value)?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert(key, value)?;
+        }
+        
+        write_txn.commit()?;
         Ok(())
+    }
+
+    pub fn write_byte_value(&self, key: &str, value: Vec<u8>) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(BYTETABLE)?;
+            table.insert(key, value)?;
+        }
+        
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    pub fn read_byte_value(&self, key: &str) -> anyhow::Result<Vec<u8>> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(BYTETABLE)?;
+        let val = table.get(key)?.ok_or_else(|| anyhow::anyhow!("missing key"))?;
+        Ok(val.value())
     }
 
     pub fn get_account_key(&self) -> anyhow::Result<String> {
@@ -69,8 +92,11 @@ impl AppConfig {
 
     pub fn set_account_key(&self, account_key: EncryptedItem) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
-        let mut table = write_txn.open_table(TABLE)?;
-        table.insert("account_key", serde_json::to_string(&account_key)?.as_str())?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert("account_key", serde_json::to_string(&account_key)?.as_str())?;
+        }
+        write_txn.commit()?;
         Ok(())
     }
 
@@ -78,8 +104,8 @@ impl AppConfig {
         Ok(self.read_value("salt")?)
     }
 
-    pub fn set_salt(&self, salt: &str) -> anyhow::Result<()> {
-        self.write_string_value("salt", salt)?;
+    pub fn set_salt(&self, salt: Vec<u8>) -> anyhow::Result<()> {
+        self.write_byte_value("salt", salt)?;
         Ok(())
     }
 
@@ -101,12 +127,12 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_shared_secret(&self) -> anyhow::Result<String> {
-        Ok(self.read_value("shared_secret")?)
+    pub fn get_shared_secret(&self) -> anyhow::Result<Vec<u8>> {
+        Ok(self.read_byte_value("shared_secret")?)
     }
 
-    pub fn set_shared_secret(&self, shared_secret: &str) -> anyhow::Result<()> {
-        self.write_string_value("shared_secret", shared_secret)?;
+    pub fn set_shared_secret(&self, shared_secret: Vec<u8>) -> anyhow::Result<()> {
+        self.write_byte_value("shared_secret", shared_secret)?;
         Ok(())
     }
 

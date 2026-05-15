@@ -8,6 +8,8 @@ use argon2::{
     Argon2
 };
 use rand::prelude::*;
+use base64::prelude::*;
+use crate::storage::state_storage::EncryptedItem;
 
 pub fn generate_secret_key() -> Vec<u8> {
     let mut rng: StdRng = rand::make_rng();
@@ -23,28 +25,39 @@ pub fn generate_account_key() -> Vec<u8> {
     data
 }
 
+pub fn generate_salt() -> Vec<u8> {
+    let mut rng: StdRng = rand::make_rng();
+    let mut data = vec![0u8; 16];
+    rng.fill_bytes(&mut data);
+    data
+}
+
 pub fn derive_kek(password: &str, mut secret_key: Vec<u8>, salt: Vec<u8>) -> anyhow::Result<String> {
     let argon2 = Argon2::default();
     let mut combined_secret = password.as_bytes().to_vec();
     combined_secret.append(&mut secret_key);
     let salt_string = SaltString::encode_b64(&salt).unwrap();
-    let hash = argon2.hash_password(&combined_secret, &salt_string).unwrap().to_string();
+    let hash = argon2.hash_password(&combined_secret, &salt_string).unwrap().hash.unwrap().to_string();
     Ok(hash)
 }
 
-pub fn aes_encrypt(key: Vec<u8>, plaintext: Vec<u8>) -> anyhow::Result<Vec<u8>, aes_gcm::Error> {
-    let key = Key::<Aes256Gcm>::from_slice(&key);
+pub fn aes_encrypt(key: Vec<u8>, plaintext: Vec<u8>) -> anyhow::Result<EncryptedItem, aes_gcm::Error> {
+    let key = Key::<Aes256Gcm>::from_slice(&key[..32]);
     let cipher = Aes256Gcm::new(&key);
     let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
     let text = cipher.encrypt(&nonce, plaintext.as_ref());
 
     match text {
-        Ok(t) => Ok(t),
+        Ok(t) => Ok(
+            EncryptedItem { ciphertext: BASE64_STANDARD.encode(t), nonce: BASE64_STANDARD.encode(nonce) }
+        ),
         Err(e) => Err(e),
     }
 }
 
-pub fn aes_decrypt(key: Vec<u8>, nonce: Vec<u8>, ciphertext: Vec<u8>) -> anyhow::Result<String, aes_gcm::Error> {
+pub fn aes_decrypt(key: Vec<u8>, encrypted_item: EncryptedItem) -> anyhow::Result<String, aes_gcm::Error> {
+    let nonce = BASE64_STANDARD.decode(encrypted_item.nonce).unwrap();
+    let ciphertext = BASE64_STANDARD.decode(encrypted_item.ciphertext).unwrap();
     let key = Key::<Aes256Gcm>::from_slice(&key);
     let cipher = Aes256Gcm::new(&key);
     let nonceval = Nonce::from_slice(&nonce);
