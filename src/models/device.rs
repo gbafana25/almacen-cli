@@ -3,15 +3,13 @@ use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
 pub struct CreateDeviceRequest {
-   name: String,
-   identity_public_key: String,
-   user_id: Uuid,
+   pub name: String,
+   pub user_id: Uuid,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug)]
 pub struct DeviceResponse {
-    id: Uuid,
-    user_id: Uuid,
-    name: String,
-    identity_public_key: String,
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub name: String,
 }

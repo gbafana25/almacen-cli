@@ -19,18 +19,18 @@ pub struct LoginRequest {
 
 #[derive(Serialize, Deserialize)]
 pub struct UserResponse {
-    id: Uuid,
-    email: String,
-    account_key: String,
-    acct_key_nonce: String,
-    salt: String,
+    pub id: Uuid,
+    pub email: String,
+    pub account_key: String,
+    pub acct_key_nonce: String,
+    pub salt: String,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct SignupRequest {
-    email: String,
-    password: String,
-    account_key: String,
-    acct_key_nonce: String,
-    salt: String,
+    pub email: String,
+    pub password: String,
+    pub account_key: String,
+    pub acct_key_nonce: String,
+    pub salt: String,
 }

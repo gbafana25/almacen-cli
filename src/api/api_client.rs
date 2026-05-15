@@ -1,6 +1,6 @@
 use std::{time::Duration};
 
-use reqwest::Client;
+use reqwest::{Client, header::AUTHORIZATION};
 use uuid::Uuid;
 
 use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, VaultResponse}};
@@ -8,6 +8,7 @@ use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginR
 pub struct ApiClient {
     client: Client,
     base_url: String,
+    jwt: String,
 }
 
 impl ApiClient {
@@ -18,10 +19,10 @@ impl ApiClient {
             .pool_max_idle_per_host(10)
             .build()?;
 
-        Ok(Self { client, base_url })
+        Ok(Self { client, base_url, jwt: String::from("") })
     }
 
-    pub async fn login(&self, login_request: LoginRequest) -> Result<LoginResponse, reqwest::Error> {
+    pub async fn login(&mut self, login_request: LoginRequest) -> Result<LoginResponse, reqwest::Error> {
         let url = format!("{}/login", self.base_url);
 
         let response = self.client
@@ -30,7 +31,13 @@ impl ApiClient {
             .send()
             .await?;
 
-        response.json::<LoginResponse>().await
+        match response.json::<LoginResponse>().await {
+            Ok(resp_body) => {
+                self.jwt = resp_body.jwt.clone();
+                Ok(resp_body)
+            },
+            Err(e) => Err(e),
+        }
     }
 
     pub async fn signup(&self, signup_request: SignupRequest) -> Result<UserResponse, reqwest::Error> {
@@ -50,6 +57,7 @@ impl ApiClient {
 
         let response = self.client
             .post(&url)
+            .header(AUTHORIZATION, self.jwt.clone())
             .json(&device_request)
             .send()
             .await?;
@@ -62,6 +70,7 @@ impl ApiClient {
 
         let response = self.client
             .get(&url)
+            .header(AUTHORIZATION, self.jwt.clone())
             .send()
             .await?;
 
@@ -74,6 +83,7 @@ impl ApiClient {
 
         let response = self.client
             .post(&url)
+            .header(AUTHORIZATION, self.jwt.clone())
             .json(&vault_request)
             .send()
             .await?;
@@ -86,6 +96,7 @@ impl ApiClient {
 
         let response = self.client
             .get(&url)
+            .header(AUTHORIZATION, self.jwt.clone())
             .send()
             .await?;
 
