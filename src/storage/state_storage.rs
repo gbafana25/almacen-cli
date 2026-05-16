@@ -1,3 +1,5 @@
+use std::{collections::HashMap, sync::Arc};
+
 use redb::{Database, ReadableDatabase, TableDefinition};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -11,14 +13,13 @@ pub struct EncryptedItem {
     pub nonce: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Default)]
 pub struct AuthState {
-    pub jwt: String,
     pub account_key: EncryptedItem,
-    pub salt: String,
+    pub salt: Arc<Vec<u8>>,
     pub user_id: Uuid,
     pub device_id: Uuid,
-    pub shared_secret: String,
+    pub shared_secret: Arc<Vec<u8>>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -27,26 +28,40 @@ pub struct Vault {
     pub vault_key: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
-pub struct VaultState {
-    pub vaults: Vec<Vault>,
-}
-
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Default)]
 pub struct ClientState {
     pub auth_state: AuthState,
-    pub vaults: VaultState,
+    pub vaults: HashMap<Uuid, Vault>,
     
 }
 
 pub struct AppConfig {
     pub db: Database,
+    pub client_state: ClientState,
+}
+
+impl AuthState {
+    pub fn new() -> anyhow::Result<Self> {
+        Ok(AuthState { 
+            account_key: EncryptedItem { ciphertext: String::from(""), nonce: String::from("") }, 
+            salt: Arc::new(vec![]), 
+            user_id: Uuid::new_v4(), 
+            device_id: Uuid::new_v4(), 
+            shared_secret: Arc::new(vec![]) 
+        })
+    }
+}
+
+impl ClientState {
+    pub fn new() -> anyhow::Result<Self> {
+        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new() })
+    }
 }
 
 impl AppConfig {
     pub fn new() -> anyhow::Result<Self> {
         let db = Database::create("my_db.redb")?;
-        Ok(AppConfig { db })
+        Ok(AppConfig { db, client_state: ClientState::new()? })
     }
 
     pub fn read_value(&self, key: &str) -> anyhow::Result<String> {
@@ -85,9 +100,9 @@ impl AppConfig {
         Ok(val.value())
     }
 
-    pub fn get_account_key(&self) -> anyhow::Result<String> {
-        Ok(self.read_value("account_key")?)
-
+    pub fn get_account_key(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.account_key = serde_json::from_str(&self.read_value("account_key")?)?;
+        Ok(())
     }
 
     pub fn set_account_key(&self, account_key: EncryptedItem) -> anyhow::Result<()> {
@@ -100,17 +115,19 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_salt(&self) -> anyhow::Result<String> {
-        Ok(self.read_value("salt")?)
+    pub fn get_salt(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.salt = Arc::new(self.read_byte_value("salt")?);
+        Ok(())
     }
 
-    pub fn set_salt(&self, salt: Vec<u8>) -> anyhow::Result<()> {
+    pub fn set_salt(&mut self, salt: Vec<u8>) -> anyhow::Result<()> {
         self.write_byte_value("salt", salt)?;
         Ok(())
     }
 
-    pub fn get_user_id(&self) -> anyhow::Result<Uuid> {
-        Ok(Uuid::parse_str(&self.read_value("user_id")?)?)
+    pub fn get_user_id(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.user_id = Uuid::parse_str(&self.read_value("user_id")?)?;
+        Ok(())
     }
 
     pub fn set_user_id(&self, user_id: Uuid) -> anyhow::Result<()> {
@@ -118,8 +135,9 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_device_id(&self) -> anyhow::Result<Uuid> {
-        Ok(Uuid::parse_str(&self.read_value("device_id")?)?)
+    pub fn get_device_id(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.device_id = Uuid::parse_str(&self.read_value("device_id")?)?;
+        Ok(())
     }
 
     pub fn set_device_id(&self, device_id: Uuid) -> anyhow::Result<()> {
@@ -127,8 +145,9 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_shared_secret(&self) -> anyhow::Result<Vec<u8>> {
-        Ok(self.read_byte_value("shared_secret")?)
+    pub fn get_shared_secret(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.shared_secret = Arc::new(self.read_byte_value("shared_secret")?);
+        Ok(())
     }
 
     pub fn set_shared_secret(&self, shared_secret: Vec<u8>) -> anyhow::Result<()> {
@@ -136,8 +155,9 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_vault(&self, vault_id: Uuid) -> anyhow::Result<String> {
-        Ok(self.read_value(&vault_id.to_string())?)
+    pub fn get_vault(&mut self, vault_id: Uuid) -> anyhow::Result<()> {
+        self.client_state.vaults.insert(vault_id, serde_json::from_str(&self.read_value(&vault_id.to_string())?)?);
+        Ok(())
     }
 
     pub fn set_vault(&self, vault_id: Uuid, vault: Vault) -> anyhow::Result<()> {

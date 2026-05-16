@@ -32,11 +32,11 @@ pub fn generate_salt() -> Vec<u8> {
     data
 }
 
-pub fn derive_kek(password: &str, mut secret_key: Vec<u8>, salt: Vec<u8>) -> anyhow::Result<String> {
+pub fn derive_kek(password: &str, secret_key: &mut Vec<u8>, salt: &Vec<u8>) -> anyhow::Result<String> {
     let argon2 = Argon2::default();
     let mut combined_secret = password.as_bytes().to_vec();
-    combined_secret.append(&mut secret_key);
-    let salt_string = SaltString::encode_b64(&salt).unwrap();
+    combined_secret.append(secret_key);
+    let salt_string = SaltString::encode_b64(salt).unwrap();
     let hash = argon2.hash_password(&combined_secret, &salt_string).unwrap().hash.unwrap().to_string();
     Ok(hash)
 }
