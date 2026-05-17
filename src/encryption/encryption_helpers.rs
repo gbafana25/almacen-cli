@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use aes_gcm::{
     Aes256Gcm, Key, Nonce, aead::{Aead, AeadCore, KeyInit, OsRng} // Or `Aes128Gcm`
 };
@@ -49,22 +51,22 @@ pub fn aes_encrypt(key: Vec<u8>, plaintext: Vec<u8>) -> anyhow::Result<Encrypted
 
     match text {
         Ok(t) => Ok(
-            EncryptedItem { ciphertext: BASE64_STANDARD.encode(t), nonce: BASE64_STANDARD.encode(nonce) }
+            EncryptedItem { ciphertext: Arc::new(BASE64_STANDARD.encode(t)), nonce: Arc::new(BASE64_STANDARD.encode(nonce)) }
         ),
         Err(e) => Err(e),
     }
 }
 
-pub fn aes_decrypt(key: Vec<u8>, encrypted_item: EncryptedItem) -> anyhow::Result<String, aes_gcm::Error> {
-    let nonce = BASE64_STANDARD.decode(encrypted_item.nonce).unwrap();
-    let ciphertext = BASE64_STANDARD.decode(encrypted_item.ciphertext).unwrap();
-    let key = Key::<Aes256Gcm>::from_slice(&key);
+pub fn aes_decrypt(key: Vec<u8>, ciphertext: String, nonce: String) -> anyhow::Result<Vec<u8>, aes_gcm::Error> {
+    let nonce_decoded = BASE64_STANDARD.decode(nonce).unwrap();
+    let ciphertext = BASE64_STANDARD.decode(ciphertext).unwrap();
+    let key = Key::<Aes256Gcm>::from_slice(&key[..32]);
     let cipher = Aes256Gcm::new(&key);
-    let nonceval = Nonce::from_slice(&nonce);
+    let nonceval = Nonce::from_slice(&nonce_decoded);
     let text = cipher.decrypt(&nonceval, ciphertext.as_ref());
 
     match text {
-        Ok(t) => Ok(String::from_utf8(t).unwrap()),
+        Ok(t) => Ok(t),
         Err(e) => Err(e),
     }
 }

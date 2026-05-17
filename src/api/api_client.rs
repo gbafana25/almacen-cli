@@ -3,7 +3,7 @@ use std::{time::Duration};
 use reqwest::{Client, header::AUTHORIZATION};
 use uuid::Uuid;
 
-use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, VaultResponse}};
+use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, VaultItemResponse}};
 
 pub struct ApiClient {
     client: Client,
@@ -57,7 +57,7 @@ impl ApiClient {
 
         let response = self.client
             .post(&url)
-            .header(AUTHORIZATION, self.jwt.clone())
+            .header(AUTHORIZATION, &self.jwt)
             .json(&device_request)
             .send()
             .await?;
@@ -70,7 +70,7 @@ impl ApiClient {
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, self.jwt.clone())
+            .header(AUTHORIZATION, &self.jwt)
             .send()
             .await?;
 
@@ -83,7 +83,7 @@ impl ApiClient {
 
         let response = self.client
             .post(&url)
-            .header(AUTHORIZATION, self.jwt.clone())
+            .header(AUTHORIZATION, &self.jwt)
             .json(&vault_request)
             .send()
             .await?;
@@ -96,10 +96,36 @@ impl ApiClient {
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, self.jwt.clone())
+            .header(AUTHORIZATION, &self.jwt)
             .send()
             .await?;
 
         response.json::<Vec<VaultResponse>>().await
+    }
+
+    pub async fn create_item(&self, vault_item_request: CreateVaultItemRequest) -> Result<VaultItemResponse, reqwest::Error> {
+        let url = format!("{}/vault-items", self.base_url);
+
+        let response = self.client
+            .post(&url)
+            .header(AUTHORIZATION, &self.jwt)
+            .json(&vault_item_request)
+            .send()
+            .await?;
+
+        response.json::<VaultItemResponse>().await
+    }
+
+    pub async fn get_items(&self, vault_id: Uuid) -> Result<Vec<VaultItemResponse>, reqwest::Error> {
+        let url = format!("{}/vault-items/{}", self.base_url, vault_id);
+
+        let response = self.client
+            .get(&url)
+            .header(AUTHORIZATION, &self.jwt)
+            .send()
+            .await?;
+
+        response.json::<Vec<VaultItemResponse>>().await
+
     }
 }

@@ -9,8 +9,8 @@ const BYTETABLE: TableDefinition<&str, Vec<u8>> = TableDefinition::new("raw_app_
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct EncryptedItem {
-    pub ciphertext: String,
-    pub nonce: String,
+    pub ciphertext: Arc<String>,
+    pub nonce: Arc<String>,
 }
 
 #[derive(Default)]
@@ -25,7 +25,7 @@ pub struct AuthState {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Vault {
     pub vault_name: String,
-    pub vault_key: String,
+    pub vault_key: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -43,7 +43,7 @@ pub struct AppConfig {
 impl AuthState {
     pub fn new() -> anyhow::Result<Self> {
         Ok(AuthState { 
-            account_key: EncryptedItem { ciphertext: String::from(""), nonce: String::from("") }, 
+            account_key: EncryptedItem { ciphertext: Arc::new(String::from("")), nonce: Arc::new(String::from("")) }, 
             salt: Arc::new(vec![]), 
             user_id: Uuid::new_v4(), 
             device_id: Uuid::new_v4(), 
@@ -162,8 +162,11 @@ impl AppConfig {
 
     pub fn set_vault(&self, vault_id: Uuid, vault: Vault) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
-        let mut table = write_txn.open_table(TABLE)?;
-        table.insert(&*vault_id.to_string(), serde_json::to_string(&vault)?.as_str())?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert(&*vault_id.to_string(), serde_json::to_string(&vault)?.as_str())?;
+        }
+        write_txn.commit()?;
         Ok(())
     }
 }
