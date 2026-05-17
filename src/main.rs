@@ -65,7 +65,7 @@ async fn main() {
                         let _ = app.set_device_id(resp.get(0).unwrap().id);
                         let _ = app.get_device_id();
 
-                        let vault_req = CreateVaultRequest { name: String::from("vault1"), device_id: app.client_state.auth_state.device_id, user_id: app.client_state.auth_state.user_id, encrypted_vault_key: app.client_state.auth_state.account_key.ciphertext.to_string(), nonce: app.client_state.auth_state.account_key.nonce.to_string() };
+                        let vault_req = CreateVaultRequest { name: String::from("vault1"), device_id: app.client_state.auth_state.device_id, user_id: app.client_state.auth_state.user_id };
                         let _ = apiclient.create_vault(vault_req).await.unwrap();
                         match apiclient.get_vaults(app.client_state.auth_state.user_id).await {
                             Ok(vault_response) => {
@@ -74,13 +74,13 @@ async fn main() {
                                     let _ = app.set_vault(vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap()});
                                 }
                                 
-                                let new_vault_item = aes_encrypt(hash.as_bytes().to_vec(), "test secret".as_bytes().to_vec()).unwrap();
+                                let new_vault_item = aes_encrypt(aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap(), "test secret".as_bytes().to_vec()).unwrap();
                                 let _ = apiclient.create_item(CreateVaultItemRequest { name: String::from("item1"), vault_id: vaultids[0], encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await.unwrap();
                                 
                                 match apiclient.get_items(vaultids[0]).await {
                                     Ok(vaultitems) => {
                                         for i in vaultitems {
-                                            println!("Item name: {}, content: {}", i.name, String::from_utf8(aes_decrypt(hash.as_bytes().to_vec(), i.ciphertext, i.nonce).unwrap()).unwrap());
+                                            println!("Item name: {}, content: {}", i.name, String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap(), i.ciphertext, i.nonce).unwrap()).unwrap());
                                         }
                                     },
                                     Err(e) => println!("{}", e)

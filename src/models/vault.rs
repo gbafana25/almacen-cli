@@ -6,8 +6,6 @@ pub struct CreateVaultRequest {
     pub name: String,
     pub device_id: Uuid,
     pub user_id: Uuid,
-    pub encrypted_vault_key: String,
-    pub nonce: String,
 }
 
 #[derive(Serialize, Deserialize)]
