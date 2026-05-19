@@ -1,11 +1,17 @@
-use std::sync::Arc;
-
+use std::{sync::Arc};
 use base64::prelude::*;
+use uuid::Uuid;
 
-use crate::{api::api_client::ApiClient, encryption::encryption_helpers::{aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::CreateDeviceRequest, user::{LoginRequest, SignupRequest}}, storage::state_storage::AppConfig};
+use crate::{api::api_client::ApiClient, encryption::encryption_helpers::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, VaultItemResponse}}, storage::state_storage::{AppConfig, Vault}};
 
+/*  
+
+    many of the `create` functions run a `get` on the same object(s) inside the function to update the client state
+    should this functionality be removed entirely? i.e. setter functions only create the object, and the getters update the local state 
+
+*/
 // should AppConfig and ApiClient be pointers?
-pub async fn signup(mut app: AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) {
+pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) {
     let salt = Arc::new(generate_salt());
 
     {
@@ -57,18 +63,56 @@ pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClien
     }
 }
 
-pub async fn create_device(app: &mut AppConfig, device_name: &str, apiclient: &mut ApiClient) {
-    match apiclient.create_device(CreateDeviceRequest { name: String::from(device_name), user_id: app.client_state.auth_state.user_id}).await {
-        Ok(_resp) => {
-            let resp = apiclient.get_devices(app.client_state.auth_state.user_id).await.unwrap();
-            let _ = app.set_device_id(resp.get(0).unwrap().id);
-            let _ = app.get_device_id();
+pub async fn create_device(app: &mut AppConfig, device_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    apiclient.create_device(CreateDeviceRequest { name: String::from(device_name), user_id: app.client_state.auth_state.user_id}).await?;
+    Ok(())
+}
+
+pub async fn get_devices(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<Vec<DeviceResponse>> {
+    let devices = apiclient.get_devices(app.client_state.auth_state.user_id).await?;
+    app.set_device_id(devices.get(0).ok_or_else(|| anyhow::anyhow!("Unable to retrieve device id")).unwrap().id)?;
+    app.get_device_id()?;
+    Ok(devices)
+}
+
+pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    let vault_req = CreateVaultRequest { name: String::from(vault_name), device_id: app.client_state.auth_state.device_id, user_id: app.client_state.auth_state.user_id };
+    apiclient.create_vault(vault_req).await?;
+    Ok(())
+}
+
+pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultResponse>, reqwest::Error> {
+    match apiclient.get_vaults(app.client_state.auth_state.user_id).await {
+        Ok(vault_response) => {
+            match apiclient.get_vaults(app.client_state.auth_state.user_id).await {
+                Ok(vault_response) => {
+                    match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
+                        Ok(hash) => {
+                            for vault in vault_response {
+                                let _ = app.set_vault(vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap()});
+                            }
+                        },
+                        Err(e) => println!("{}", e)
+                    }
+                    
+                },
+                Err(e) => println!("{}", e)
+            }
+            Ok(vault_response)
         },
-        Err(e) => println!("{}", e)
+        Err(e) => Err(e)
     }
+}
+
+pub async fn create_vault_item(app: &mut AppConfig, password: &str, vault_id: Uuid, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    let hash = derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
+    let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap();
+    let new_vault_item = aes_encrypt(decrypted_key, "test secret".as_bytes().to_vec()).unwrap();
+    apiclient.create_item(CreateVaultItemRequest { name: String::from("item1"), vault_id: vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
+    Ok(())
 
 }
 
-pub async fn create_vault(app: &mut AppConfig, apiclient: &mut ApiClient) {
-    
+pub async fn get_vault_items(vault_id: Uuid, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultItemResponse>, reqwest::Error> {
+    Ok(apiclient.get_items(vault_id).await?)
 }

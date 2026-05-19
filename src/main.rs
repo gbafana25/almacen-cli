@@ -1,4 +1,4 @@
-use crate::{api::api_client, core::core_utilities::{create_device, login, signup}, storage::state_storage::{AppConfig}};
+use crate::{api::api_client, core::core_utilities::{create_device, create_vault, get_devices, get_vaults, login, signup}, storage::state_storage::AppConfig};
 
 pub mod api;
 pub mod models;
@@ -13,15 +13,25 @@ async fn main() {
     let mut apiclient = api_client::ApiClient::new("http://localhost:8000".to_string()).unwrap();
     let mut app: AppConfig = AppConfig::new().unwrap();
     if method == "signup" {
-        signup(app, "test@test.com", "password", &mut apiclient).await;
+        signup(&mut app, "test@test.com", "password", &mut apiclient).await;
+        login(&mut app, "password", &mut apiclient).await;
+        let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
 
     } else {
         login(&mut app, "password", &mut apiclient).await;
-        create_device(&mut app, "device_test1", &mut apiclient).await;
-    }
-    
+        let _ = get_devices(&mut app, &mut apiclient).await;
+        let _ = create_vault(&mut app, "vault_2", &mut apiclient).await;
 
-    //let password: String = String::from("testpassword");
+        match get_vaults(&mut app, "password", &mut apiclient).await {
+            Ok(vaults) => {
+                for v in vaults {
+                    println!("Vault: {} ({}, Device: {})", v.name, v.id, v.created_by_device_id);
+                    
+                }
+            },
+            Err(e) => println!("{}", e)
+        }
+    }
     
     /* 
         let vault_req = CreateVaultRequest { name: String::from("vault1"), device_id: app.client_state.auth_state.device_id, user_id: app.client_state.auth_state.user_id };
