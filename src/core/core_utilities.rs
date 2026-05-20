@@ -89,7 +89,7 @@ pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut Api
                     match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
                         Ok(hash) => {
                             for vault in vault_response {
-                                let _ = app.set_vault(vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap()});
+                                let _ = app.set_vault(vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()});
                             }
                         },
                         Err(e) => println!("{}", e)
@@ -106,7 +106,7 @@ pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut Api
 
 pub async fn create_vault_item(app: &mut AppConfig, password: &str, vault_id: Uuid, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let hash = derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
-    let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), app.client_state.auth_state.account_key.ciphertext.to_string(), app.client_state.auth_state.account_key.nonce.to_string()).unwrap();
+    let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
     let new_vault_item = aes_encrypt(decrypted_key, "test secret".as_bytes().to_vec()).unwrap();
     apiclient.create_item(CreateVaultItemRequest { name: String::from("item1"), vault_id: vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
     Ok(())

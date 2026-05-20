@@ -57,7 +57,7 @@ pub fn aes_encrypt(key: Vec<u8>, plaintext: Vec<u8>) -> anyhow::Result<Encrypted
     }
 }
 
-pub fn aes_decrypt(key: Vec<u8>, ciphertext: String, nonce: String) -> anyhow::Result<Vec<u8>, aes_gcm::Error> {
+pub fn aes_decrypt(key: Vec<u8>, ciphertext: &String, nonce: &String) -> anyhow::Result<Vec<u8>, aes_gcm::Error> {
     let nonce_decoded = BASE64_STANDARD.decode(nonce).unwrap();
     let ciphertext = BASE64_STANDARD.decode(ciphertext).unwrap();
     let key = Key::<Aes256Gcm>::from_slice(&key[..32]);
