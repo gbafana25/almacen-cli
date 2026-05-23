@@ -1,7 +1,7 @@
 # almacen-cli
 
 - add command line args for update commands
-- a lot of functions are repeatedly called to load data into the app state on each run (device, vault data), automatically check if empty and fetch
+- auto load state from redb on startup
     - could be useful for the tui
 - implement clap for parsing command line arguments
     - should allow "items" to be all kinds of data (passwords, files, etc.)
