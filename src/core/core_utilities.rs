@@ -69,7 +69,7 @@ pub async fn create_device(app: &mut AppConfig, device_name: &str, apiclient: &m
 }
 
 pub async fn get_devices(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<Vec<DeviceResponse>> {
-    let devices = apiclient.get_devices(app.client_state.auth_state.user_id).await?;
+    let devices = apiclient.get_devices().await?;
     app.set_device_id(devices.get(0).ok_or_else(|| anyhow::anyhow!("Unable to retrieve device id")).unwrap().id)?;
     app.get_device_id()?;
     Ok(devices)
@@ -82,9 +82,9 @@ pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut
 }
 
 pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultResponse>, reqwest::Error> {
-    match apiclient.get_vaults(app.client_state.auth_state.user_id).await {
+    match apiclient.get_vaults().await {
         Ok(vault_response) => {
-            match apiclient.get_vaults(app.client_state.auth_state.user_id).await {
+            match apiclient.get_vaults().await {
                 Ok(vault_response) => {
                     match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
                         Ok(hash) => {

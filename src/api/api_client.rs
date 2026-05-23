@@ -65,8 +65,8 @@ impl ApiClient {
         response.json::<DeviceResponse>().await
     }
 
-    pub async fn get_devices(&self, user_id: Uuid) -> Result<Vec<DeviceResponse>, reqwest::Error> {
-        let url = format!("{}/devices/{}", self.base_url, user_id);
+    pub async fn get_devices(&self) -> Result<Vec<DeviceResponse>, reqwest::Error> {
+        let url = format!("{}/devices", self.base_url);
 
         let response = self.client
             .get(&url)
@@ -91,8 +91,8 @@ impl ApiClient {
         response.json::<VaultResponse>().await
     }
 
-    pub async fn get_vaults(&self, user_id: Uuid) -> Result<Vec<VaultResponse>, reqwest::Error> {
-        let url = format!("{}/vaults/{}", self.base_url, user_id);
+    pub async fn get_vaults(&self) -> Result<Vec<VaultResponse>, reqwest::Error> {
+        let url = format!("{}/vaults", self.base_url);
 
         let response = self.client
             .get(&url)
