@@ -25,13 +25,14 @@ pub struct AuthState {
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Vault {
     pub vault_name: String,
+    pub vault_id: Uuid,
     pub vault_key: Vec<u8>,
 }
 
 #[derive(Default)]
 pub struct ClientState {
     pub auth_state: AuthState,
-    pub vaults: HashMap<Uuid, Vault>,
+    pub vaults: HashMap<String, Vault>,
     pub vault_ids: Vec<Uuid>,
     
 }
@@ -156,16 +157,16 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_vault(&mut self, vault_id: &Uuid) -> anyhow::Result<()> {
-        self.client_state.vaults.insert(*vault_id, serde_json::from_str(&self.read_value(&vault_id.to_string())?)?);
+    pub fn get_vault(&mut self, vault_name: &String) -> anyhow::Result<()> {
+        self.client_state.vaults.insert(vault_name.to_string(), serde_json::from_str(&self.read_value(&vault_name.to_string())?)?);
         Ok(())
     }
 
-    pub fn set_vault(&self, vault_id: &Uuid, vault: Vault) -> anyhow::Result<()> {
+    pub fn set_vault(&self, vault_name: &String, vault: Vault) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(TABLE)?;
-            table.insert(&*vault_id.to_string(), serde_json::to_string(&vault)?.as_str())?;
+            table.insert(&*vault_name.to_string(), serde_json::to_string(&vault)?.as_str())?;
         }
         write_txn.commit()?;
         Ok(())

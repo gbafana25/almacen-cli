@@ -76,6 +76,7 @@ pub async fn get_devices(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyh
 }
 
 pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    println!("{}", app.client_state.auth_state.device_id);
     let vault_req = CreateVaultRequest { name: String::from(vault_name), device_id: app.client_state.auth_state.device_id };
     apiclient.create_vault(vault_req).await?;
     Ok(())
@@ -90,8 +91,8 @@ pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut Api
                         Ok(hash) => {
                             app.client_state.vault_ids.clear();
                             for vault in vault_response {
-                                let _ = app.set_vault(&vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()});
-                                let _ = app.get_vault(&vault.id);
+                                let _ = app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()});
+                                let _ = app.get_vault(&vault.name);
                                 app.client_state.vault_ids.push(vault.id);
                             }
                         },
@@ -107,10 +108,10 @@ pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut Api
     }
 }
 
-pub async fn update_vault(app: &mut AppConfig, vault_id: Uuid, name: &str, device_id: Uuid, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+pub async fn update_vault(app: &mut AppConfig, vault_id: Uuid, vault_name: &str, name: &str, device_id: Uuid, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let vault_response = apiclient.update_vault(EditVaultRequest { name: name.to_string(), device_id: device_id }, &vault_id).await?;
-    let _ = app.set_vault(&vault_id, Vault { vault_name: vault_response.name, vault_key: vault.vault_key.to_vec() });
-    let _ = app.get_vault(&vault_id);
+    let _ = app.set_vault(&vault_name.to_string(), Vault { vault_name: vault_response.name, vault_id: vault_id, vault_key: vault.vault_key.to_vec() });
+    let _ = app.get_vault(&vault_name.to_string());
     Ok(())
 }
 
