@@ -2,7 +2,7 @@ use std::{sync::Arc};
 use base64::prelude::*;
 use uuid::Uuid;
 
-use crate::{api::api_client::ApiClient, encryption::encryption_helpers::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest}}, storage::state_storage::{AppConfig, Vault}};
+use crate::{api::{api_client::ApiClient}, encryption::encryption_helpers::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest}}, storage::state_storage::{AppConfig, Vault}};
 
 pub struct DecryptedVaultItem {
     pub id: Uuid,
@@ -76,7 +76,7 @@ pub async fn get_devices(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyh
 }
 
 pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
-    let vault_req = CreateVaultRequest { name: String::from(vault_name), device_id: app.client_state.auth_state.device_id, user_id: app.client_state.auth_state.user_id };
+    let vault_req = CreateVaultRequest { name: String::from(vault_name), device_id: app.client_state.auth_state.device_id };
     apiclient.create_vault(vault_req).await?;
     Ok(())
 }
@@ -88,8 +88,11 @@ pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut Api
                 Ok(vault_response) => {
                     match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
                         Ok(hash) => {
+                            app.client_state.vault_ids.clear();
                             for vault in vault_response {
-                                let _ = app.set_vault(vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()});
+                                let _ = app.set_vault(&vault.id, Vault { vault_name: vault.name, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()});
+                                let _ = app.get_vault(&vault.id);
+                                app.client_state.vault_ids.push(vault.id);
                             }
                         },
                         Err(e) => println!("{}", e)
@@ -104,17 +107,24 @@ pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut Api
     }
 }
 
-pub async fn create_vault_item(app: &mut AppConfig, password: &str, vault_id: Uuid, name: &str, content: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+pub async fn update_vault(app: &mut AppConfig, vault_id: Uuid, name: &str, device_id: Uuid, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    let vault_response = apiclient.update_vault(EditVaultRequest { name: name.to_string(), device_id: device_id }, &vault_id).await?;
+    let _ = app.set_vault(&vault_id, Vault { vault_name: vault_response.name, vault_key: vault.vault_key.to_vec() });
+    let _ = app.get_vault(&vault_id);
+    Ok(())
+}
+
+pub async fn create_vault_item(app: &mut AppConfig, password: &str, vault_id: &Uuid, name: &str, content: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let hash = derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
     let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
     let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
-    apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
+    apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: *vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
     Ok(())
 
 }
 
-pub async fn get_vault_items(app: &mut AppConfig, vault_id: Uuid, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<Vec<DecryptedVaultItem>> {
-    let encrypted_vault_items = apiclient.get_items(vault_id).await?;
+pub async fn get_vault_items(app: &mut AppConfig, vault_id: &Uuid, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<Vec<DecryptedVaultItem>> {
+    let encrypted_vault_items = apiclient.get_items(*vault_id).await?;
     match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt) {
         Ok(hash) => {
             let mut decrypteditems: Vec<DecryptedVaultItem> = vec![];
@@ -125,4 +135,13 @@ pub async fn get_vault_items(app: &mut AppConfig, vault_id: Uuid, password: &str
         },
         Err(e) => Err(e)
     }
+}
+
+pub async fn update_vault_item(app: &mut AppConfig, vault_item_id: Uuid, name: &str, content: &str, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    let hash = derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
+    let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
+    let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
+    let _ = apiclient.update_item(EditVaultItemRequest { name: name.to_string(), encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string() }, vault_item_id).await?;
+    Ok(())
+
 }

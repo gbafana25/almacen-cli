@@ -10,6 +10,13 @@ pub struct CreateVaultItemRequest {
 }
 
 #[derive(Serialize, Deserialize)]
+pub struct EditVaultItemRequest {
+    pub name: String,
+    pub encrypted_item: String,
+    pub nonce: String,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct VaultItemResponse {
     pub id: Uuid,
     pub name: String,

@@ -3,7 +3,7 @@ use std::{time::Duration};
 use reqwest::{Client, header::AUTHORIZATION};
 use uuid::Uuid;
 
-use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, VaultItemResponse}};
+use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest, VaultItemResponse}};
 
 pub struct ApiClient {
     client: Client,
@@ -103,6 +103,19 @@ impl ApiClient {
         response.json::<Vec<VaultResponse>>().await
     }
 
+    pub async fn update_vault(&self, vault_request: EditVaultRequest, vault_id: &Uuid) -> Result<VaultResponse, reqwest::Error> {
+        let url = format!("{}/vaults/{}", self.base_url, vault_id);
+
+        let response = self.client
+            .put(&url)
+            .header(AUTHORIZATION, &self.jwt)
+            .json(&vault_request)
+            .send()
+            .await?;
+
+        response.json::<VaultResponse>().await
+    }
+
     pub async fn create_item(&self, vault_item_request: CreateVaultItemRequest) -> Result<VaultItemResponse, reqwest::Error> {
         let url = format!("{}/vault-items", self.base_url);
 
@@ -127,5 +140,18 @@ impl ApiClient {
 
         response.json::<Vec<VaultItemResponse>>().await
 
+    }
+
+    pub async fn update_item(&self, vault_item_request: EditVaultItemRequest, vault_item_id: Uuid) -> Result<VaultItemResponse, reqwest::Error> {
+        let url = format!("{}/vault-items/{}", self.base_url, vault_item_id);
+
+        let response = self.client
+            .put(&url)
+            .header(AUTHORIZATION, &self.jwt)
+            .json(&vault_item_request)
+            .send()
+            .await?;
+
+        response.json::<VaultItemResponse>().await
     }
 }

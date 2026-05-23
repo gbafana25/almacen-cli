@@ -2,10 +2,15 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Serialize, Deserialize)]
+pub struct EditVaultRequest {
+    pub name: String,
+    pub device_id: Uuid,
+}
+
+#[derive(Serialize, Deserialize)]
 pub struct CreateVaultRequest {
     pub name: String,
     pub device_id: Uuid,
-    pub user_id: Uuid,
 }
 
 #[derive(Serialize, Deserialize)]

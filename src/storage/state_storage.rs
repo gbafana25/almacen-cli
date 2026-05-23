@@ -22,7 +22,7 @@ pub struct AuthState {
     pub shared_secret: Arc<Vec<u8>>,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Vault {
     pub vault_name: String,
     pub vault_key: Vec<u8>,
@@ -32,6 +32,7 @@ pub struct Vault {
 pub struct ClientState {
     pub auth_state: AuthState,
     pub vaults: HashMap<Uuid, Vault>,
+    pub vault_ids: Vec<Uuid>,
     
 }
 
@@ -54,7 +55,7 @@ impl AuthState {
 
 impl ClientState {
     pub fn new() -> anyhow::Result<Self> {
-        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new() })
+        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new(), vault_ids: vec![] })
     }
 }
 
@@ -155,12 +156,12 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_vault(&mut self, vault_id: Uuid) -> anyhow::Result<()> {
-        self.client_state.vaults.insert(vault_id, serde_json::from_str(&self.read_value(&vault_id.to_string())?)?);
+    pub fn get_vault(&mut self, vault_id: &Uuid) -> anyhow::Result<()> {
+        self.client_state.vaults.insert(*vault_id, serde_json::from_str(&self.read_value(&vault_id.to_string())?)?);
         Ok(())
     }
 
-    pub fn set_vault(&self, vault_id: Uuid, vault: Vault) -> anyhow::Result<()> {
+    pub fn set_vault(&self, vault_id: &Uuid, vault: Vault) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(TABLE)?;

@@ -1,4 +1,4 @@
-use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault_items, get_vaults, login, signup}, storage::state_storage::AppConfig};
+use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
 
 pub mod api;
 pub mod models;
@@ -24,13 +24,14 @@ async fn main() {
         let _ = create_vault(&mut app, "vault_2", &mut apiclient).await;
 
         match get_vaults(&mut app, password, &mut apiclient).await {
-            Ok(vaults) => {
-                for v in &vaults {
-                    println!("Vault: {} ({}, Device: {})", v.name, v.id, v.created_by_device_id);
+            Ok(_vaults) => {
+                for v in &app.client_state.vaults {
+                    println!("Vault: {} ({})", v.0, v.1.vault_name);
                     
                 }
-                let _ = create_vault_item(&mut app, password, vaults.get(0).unwrap().id, "item1", "test secret password", &mut apiclient).await;
-                match get_vault_items(&mut app, vaults.get(0).unwrap().id, password, &mut apiclient).await {
+                let chosen_vault_id = &app.client_state.vault_ids[0].clone();
+                let _ = create_vault_item(&mut app, password, chosen_vault_id, "item1", "test secret password", &mut apiclient).await;
+                match get_vault_items(&mut app, chosen_vault_id, password, &mut apiclient).await {
                     Ok(items) => {
                         for d in &items {
                             println!("Item: {} ({}), Content: {}", d.name, d.id, d.content);
@@ -41,6 +42,53 @@ async fn main() {
             },
             Err(e) => println!("{}", e)
         }
+    
+        // change vault name and/or associated device (may include other metadata in the future)
+        {
+            let chosen_vault_id = app.client_state.vault_ids[0].clone();
+            let chosen_vault = app.client_state.vaults.get(&chosen_vault_id).unwrap().clone();
+            let dev_id = app.client_state.auth_state.device_id.clone();
+            let _ = update_vault(&mut app, chosen_vault_id, "new_vault_name", dev_id, chosen_vault, &mut apiclient).await;
+            
+            match get_vaults(&mut app, password, &mut apiclient).await {
+                Ok(_vaults) => {
+                    for v in &app.client_state.vaults {
+                        println!("Vault: {} ({})", v.0, v.1.vault_name);
+                    }
+                },
+                Err(e) => println!("{}", e)
+            }
+        }
+
+        // update a vault item's name and content
+        {
+            let chosen_vault_id = app.client_state.vault_ids[0].clone();
+            match get_vault_items(&mut app, &chosen_vault_id, password, &mut apiclient).await {
+                Ok(items) => {
+                    for d in &items {
+                        println!("Item: {} ({}), Content: {}", d.name, d.id, d.content);
+                    }
+
+                    let chosen_item = items[0].id;
+                    let _ = update_vault_item(&mut app, chosen_item, "new_item", "new password here", password, &mut apiclient).await;
+                },
+                Err(e) => println!("{}", e)
+            }
+        }
+        
+        // refetch and print out modified vault items
+        {
+            let chosen_vault_id = app.client_state.vault_ids[0].clone();
+            match get_vault_items(&mut app, &chosen_vault_id, password, &mut apiclient).await {
+                Ok(items) => {
+                    for d in &items {
+                        println!("Item: {} ({}), Content: {}", d.name, d.id, d.content);
+                    }
+                },
+                Err(e) => println!("{}", e)
+            }
+        }
+
     }
     
 }
