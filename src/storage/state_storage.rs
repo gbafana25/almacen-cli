@@ -21,6 +21,7 @@ pub struct AuthState {
     pub device_id: Uuid,
     pub shared_secret: Arc<Vec<u8>>,
     pub jwt: Arc<String>,
+    pub password: Arc<String>,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -51,7 +52,8 @@ impl AuthState {
             user_id: Uuid::new_v4(), 
             device_id: Uuid::new_v4(), 
             shared_secret: Arc::new(vec![]),
-            jwt: Arc::new(String::from(""))
+            jwt: Arc::new(String::from("")),
+            password: Arc::new(String::from("")),
         })
     }
 }
@@ -186,6 +188,16 @@ impl AppConfig {
             table.insert(&*vault_name.to_string(), serde_json::to_string(&vault)?.as_str())?;
         }
         write_txn.commit()?;
+        Ok(())
+    }
+
+    pub fn set_password(&self, password: &str) -> anyhow::Result<()> {
+        self.write_string_value("password", password)?;
+        Ok(())
+    }
+
+    pub fn get_password(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.password = self.read_value("password")?.into();
         Ok(())
     }
 }

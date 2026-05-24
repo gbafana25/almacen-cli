@@ -16,7 +16,7 @@ struct Args {
     #[arg(long, short, required_if_eq("action", "signup"))]
     username: Option<String>,
 
-    #[arg(long, short, required_if_eq("action", "signup"), required_if_eq("action", "login"), required_if_eq("action", "get-vaults"), required_if_eq("action", "create-vault"), required_if_eq("action", "create-item"), required_if_eq("action", "get-items"), required_if_eq("action", "update-item"))]
+    #[arg(long, short, required_if_eq("action", "signup"), required_if_eq("action", "login"))]
     password: Option<String>,
 
     #[arg(long, short, required_if_eq("action", "create-vault"), required_if_eq("action", "create-item"), required_if_eq("action", "get-items"), required_if_eq("action", "update-item"))]
@@ -44,6 +44,7 @@ async fn main() {
     let _ = app.get_salt();
     let _ = app.get_shared_secret();
     let _ = app.get_account_key();
+    let _ = app.get_password();
     let mut apiclient = api_client::ApiClient::new("http://localhost:8000".to_string(), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
     
     
@@ -61,8 +62,7 @@ async fn main() {
     } else if args.action == "create-vault" {
         let _ = create_vault(&mut app, &args.vault_name.unwrap(), &mut apiclient).await;
     } else if args.action == "get-vaults" {
-        let password = args.password.unwrap().clone();
-        match get_vaults(&mut app, &password, &mut apiclient).await {
+        match get_vaults(&mut app, &mut apiclient).await {
             Ok(_vaults) => {
                 for v in app.client_state.vaults {
                     println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
@@ -71,20 +71,18 @@ async fn main() {
             Err(e) => println!("{}", e)
         }
     } else if args.action == "update-vault" {
-        let password = args.password.unwrap().clone();
         let current_vault_name = args.vault_name.unwrap();
         let new_vault_name = args.new_vault_name.unwrap();
-        let _ = get_vaults(&mut app, &password, &mut apiclient).await;
+        let _ = get_vaults(&mut app, &mut apiclient).await;
         let vault_to_edit = app.client_state.vaults.get(&current_vault_name).unwrap().clone();
         let _ = update_vault(&mut app, &new_vault_name, vault_to_edit.to_owned(), &mut apiclient).await;
         
     } else if args.action == "get-items" {
-        let password = args.password.unwrap().clone();
         let vault_name = args.vault_name.unwrap().clone();
         let _ = app.get_vault(&vault_name);
         let selected_vault = app.client_state.vaults.get(&vault_name).unwrap();
         let vault_id = selected_vault.vault_id;
-        match get_vault_items(&mut app, &vault_id, &password, &mut apiclient).await {
+        match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
             Ok(items) => {
                 for i in items {
                     println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
@@ -93,8 +91,7 @@ async fn main() {
             Err(e) => println!("{}", e)
         }
     } else if args.action == "create-item" {
-        let password = args.password.unwrap().clone();
-        match get_vaults(&mut app, &password, &mut apiclient).await {
+        match get_vaults(&mut app, &mut apiclient).await {
             Ok(_vaults) => {
                 for v in &app.client_state.vaults {
                     println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
@@ -104,13 +101,12 @@ async fn main() {
         }
         let selected_vault = app.client_state.vaults.get(&args.vault_name.unwrap()).unwrap();
         let vault_id = selected_vault.vault_id;
-        let _ = create_vault_item(&mut app, &password, &vault_id, &args.secret_name.unwrap(), &args.secret_content.unwrap(), &mut apiclient).await.unwrap();
+        let _ = create_vault_item(&mut app, &vault_id, &args.secret_name.unwrap(), &args.secret_content.unwrap(), &mut apiclient).await.unwrap();
     } else if args.action == "update-item" {
-        let password = args.password.unwrap().clone();
         let old_name = args.old_secret_name.unwrap().clone();
         let new_name = args.secret_name.unwrap().clone();
         let new_secret = args.secret_content.unwrap().clone();
-        match get_vaults(&mut app, &password, &mut apiclient).await {
+        match get_vaults(&mut app, &mut apiclient).await {
             Ok(_vaults) => {
                 for v in &app.client_state.vaults {
                     println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
@@ -121,11 +117,11 @@ async fn main() {
         let vault_name = args.vault_name.unwrap().clone();
         let vault_id = app.client_state.vaults.get(&vault_name).unwrap().vault_id;
 
-        match get_vault_items(&mut app, &vault_id, &password, &mut apiclient).await {
+        match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
             Ok(items) => {
                 for i in &items {
                     if i.name == old_name {
-                        let _ = update_vault_item(&mut app, i.id, &new_name, &new_secret, &password, &mut apiclient).await;
+                        let _ = update_vault_item(&mut app, i.id, &new_name, &new_secret, &mut apiclient).await;
                     }
                 }
                 
