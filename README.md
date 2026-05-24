@@ -1,12 +1,12 @@
 # almacen-cli
 
-- add command line args for update commands
-- auto load state from redb on startup
-    - could be useful for the tui
-- implement clap for parsing command line arguments
-    - should allow "items" to be all kinds of data (passwords, files, etc.)
+
+- cli should allow "items" to be all kinds of data (passwords, files, etc.)
     - tui can handle only regular text credentials/secrets
-- cache password or prompt when needed (stdin)
+- cache password on login
 - add better formatted text output
+- build more functionality into core utilities, keep operations dependant on certain data up to date
+- see if clap arguments can be shared differently (pointer, Arc), use derive for subcommands
+    - better organization of actions' dependant arguments
 - secret should be shared manually (text/qr code) when setting up new device
 - Rust project structure: https://doc.rust-lang.org/book/ch07-02-defining-modules-to-control-scope-and-privacy.html

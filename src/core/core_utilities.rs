@@ -44,7 +44,7 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
 
 }
 
-pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) {
+pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let _ = app.get_shared_secret();
     let _ = app.get_salt();
     let _ = app.get_user_id();
@@ -55,11 +55,13 @@ pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClien
             let login_req = LoginRequest { id: app.client_state.auth_state.user_id, password: String::from(password)};
                 
             match apiclient.login(login_req).await {
-                Ok(_resp) => {},
-                Err(e) => println!("{}", e)
+                Ok(_resp) => {
+                    Ok(app.set_jwt_token(&_resp.jwt)?)
+                },
+                Err(e) => Err(e.into())
             }
         },
-        Err(e) => println!("{}", e)
+        Err(e) => Err(e)
     }
 }
 
@@ -76,42 +78,43 @@ pub async fn get_devices(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyh
 }
 
 pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
-    println!("{}", app.client_state.auth_state.device_id);
     let vault_req = CreateVaultRequest { name: String::from(vault_name), device_id: app.client_state.auth_state.device_id };
     apiclient.create_vault(vault_req).await?;
     Ok(())
 }
 
-pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultResponse>, reqwest::Error> {
+pub async fn get_vaults(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultResponse>> {
     match apiclient.get_vaults().await {
         Ok(vault_response) => {
-            match apiclient.get_vaults().await {
-                Ok(vault_response) => {
-                    match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
-                        Ok(hash) => {
-                            app.client_state.vault_ids.clear();
-                            for vault in vault_response {
-                                let _ = app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()});
-                                let _ = app.get_vault(&vault.name);
-                                app.client_state.vault_ids.push(vault.id);
-                            }
-                        },
-                        Err(e) => println!("{}", e)
+            match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
+                Ok(hash) => {
+                    app.client_state.vault_ids.clear();
+                    for vault in &vault_response {
+                        match app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()}) {
+                            Ok(_) => {},
+                            Err(e) => println!("{}", e),
+                        }
+                        match app.get_vault(&vault.name) {
+                            Ok(_) => {},
+                            Err(e) => println!("{}", e),
+                        }
+                        app.client_state.vault_ids.push(vault.id);
                     }
-                    
+                    return Ok(vault_response);
                 },
-                Err(e) => println!("{}", e)
+                Err(e) => Err(e)
             }
-            Ok(vault_response)
+            
         },
-        Err(e) => Err(e)
+        Err(e) => Err(e.into())
     }
+       
 }
 
-pub async fn update_vault(app: &mut AppConfig, vault_id: Uuid, vault_name: &str, name: &str, device_id: Uuid, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
-    let vault_response = apiclient.update_vault(EditVaultRequest { name: name.to_string(), device_id: device_id }, &vault_id).await?;
-    let _ = app.set_vault(&vault_name.to_string(), Vault { vault_name: vault_response.name, vault_id: vault_id, vault_key: vault.vault_key.to_vec() });
-    let _ = app.get_vault(&vault_name.to_string());
+pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    let vault_response = apiclient.update_vault(EditVaultRequest { name: new_name.to_string(), device_id: app.client_state.auth_state.device_id }, &vault.vault_id).await?;
+    let _ = app.set_vault(&vault.vault_name, Vault { vault_name: vault_response.name, vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
+    let _ = app.get_vault(&vault.vault_name);
     Ok(())
 }
 

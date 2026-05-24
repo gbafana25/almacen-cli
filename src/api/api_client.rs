@@ -12,14 +12,14 @@ pub struct ApiClient {
 }
 
 impl ApiClient {
-    pub fn new(base_url: String) -> Result<Self, reqwest::Error> {
+    pub fn new(base_url: String, jwt: Option<String>) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .timeout(Duration::from_secs(30))
             .pool_idle_timeout(Duration::from_secs(90))
             .pool_max_idle_per_host(10)
             .build()?;
 
-        Ok(Self { client, base_url, jwt: String::from("") })
+        Ok(Self { client, base_url, jwt: jwt.unwrap_or(String::from("")) })
     }
 
     pub async fn login(&mut self, login_request: LoginRequest) -> Result<LoginResponse, reqwest::Error> {

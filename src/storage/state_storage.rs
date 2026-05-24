@@ -20,6 +20,7 @@ pub struct AuthState {
     pub user_id: Uuid,
     pub device_id: Uuid,
     pub shared_secret: Arc<Vec<u8>>,
+    pub jwt: Arc<String>,
 }
 
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -49,7 +50,8 @@ impl AuthState {
             salt: Arc::new(vec![]), 
             user_id: Uuid::new_v4(), 
             device_id: Uuid::new_v4(), 
-            shared_secret: Arc::new(vec![]) 
+            shared_secret: Arc::new(vec![]),
+            jwt: Arc::new(String::from(""))
         })
     }
 }
@@ -114,6 +116,21 @@ impl AppConfig {
             table.insert("account_key", serde_json::to_string(&account_key)?.as_str())?;
         }
         write_txn.commit()?;
+        Ok(())
+    }
+
+    pub fn set_jwt_token(&self, jwt: &str) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert("jwt", jwt)?;
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    pub fn get_jwt_token(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.jwt = Arc::from(self.read_value("jwt")?);
         Ok(())
     }
 
