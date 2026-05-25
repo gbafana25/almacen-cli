@@ -122,6 +122,7 @@ pub async fn get_vault(app: &mut AppConfig, vault_id: &Uuid, apiclient: &mut Api
 
 pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let vault_response = apiclient.update_vault(EditVaultRequest { name: new_name.to_string(), device_id: app.client_state.auth_state.device_id }, &vault.vault_id).await?;
+    // remove stale vault data (end up with 2 entries)
     let _ = app.set_vault(&vault_response.name.clone(), Vault { vault_name: vault_response.name.clone(), vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
     let _ = app.get_vault(&vault_response.name);
     Ok(())
