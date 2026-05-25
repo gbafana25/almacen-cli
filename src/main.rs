@@ -1,5 +1,5 @@
-use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::{AppConfig}};
-use clap::Parser;
+use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
+use clap::{Parser, Subcommand};
 
 pub mod api;
 pub mod models;
@@ -10,29 +10,20 @@ pub mod core;
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
-    #[arg(long, short)]
-    action: String,
+    #[command(subcommand)]
+    action: Actions,
+}
 
-    #[arg(long, short, required_if_eq("action", "signup"))]
-    username: Option<String>,
-
-    #[arg(long, short, required_if_eq("action", "signup"), required_if_eq("action", "login"))]
-    password: Option<String>,
-
-    #[arg(long, short, required_if_eq("action", "create-vault"), required_if_eq("action", "create-item"), required_if_eq("action", "get-items"), required_if_eq("action", "update-item"))]
-    vault_name: Option<String>,
-
-    #[arg(long, short, required_if_eq("action", "update-vault"))]
-    new_vault_name: Option<String>,
-
-    #[arg(long, required_if_eq("action", "create-item"), required_if_eq("action", "create-item"), required_if_eq("action", "update-item"))]
-    secret_name: Option<String>,
-
-    #[arg(long, required_if_eq("action", "create-item"), required_if_eq("action", "create-item"), required_if_eq("action", "update-item"))]
-    secret_content: Option<String>,
-
-    #[arg(long, required_if_eq("action", "update-item"))]
-    old_secret_name: Option<String>,
+#[derive(Subcommand, Debug)]
+enum Actions {
+    Signup { username: String, password: String },
+    Login { password: String },
+    CreateVault { vault_name: String },
+    GetVaults,
+    UpdateVault { new_vault_name: String, current_vault_name: String },
+    GetItems { vault_name: String },
+    CreateItem { secret_name: String, secret_content: String, vault_name: String },
+    UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: String, vault_name: String },
 }
 
 #[tokio::main]
@@ -47,90 +38,69 @@ async fn main() {
     let _ = app.get_password();
     let mut apiclient = api_client::ApiClient::new("http://localhost:8000".to_string(), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
     
-    
-    if args.action == "signup" {
-        let password = args.password.unwrap().clone();
-        signup(&mut app, &args.username.unwrap().to_string(), &password, &mut apiclient).await;
-        let _ = login(&mut app, &password, &mut apiclient).await;
-        let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
-
-    } else if args.action == "login" {
-        let _ = login(&mut app, &args.password.unwrap().to_string(), &mut apiclient).await;
-        let _ = get_devices(&mut app, &mut apiclient).await;
-        println!("Device: {}", app.client_state.auth_state.device_id);
-
-    } else if args.action == "create-vault" {
-        let _ = create_vault(&mut app, &args.vault_name.unwrap(), &mut apiclient).await;
-    } else if args.action == "get-vaults" {
-        match get_vaults(&mut app, &mut apiclient).await {
-            Ok(_vaults) => {
-                for v in app.client_state.vaults {
-                    println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
-                }
-            },
-            Err(e) => println!("{}", e)
-        }
-    } else if args.action == "update-vault" {
-        let current_vault_name = args.vault_name.unwrap();
-        let new_vault_name = args.new_vault_name.unwrap();
-        let _ = get_vaults(&mut app, &mut apiclient).await;
-        let vault_to_edit = app.client_state.vaults.get(&current_vault_name).unwrap().clone();
-        let _ = update_vault(&mut app, &new_vault_name, vault_to_edit.to_owned(), &mut apiclient).await;
-        
-    } else if args.action == "get-items" {
-        let vault_name = args.vault_name.unwrap().clone();
-        let _ = app.get_vault(&vault_name);
-        let selected_vault = app.client_state.vaults.get(&vault_name).unwrap();
-        let vault_id = selected_vault.vault_id;
-        match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
-            Ok(items) => {
-                for i in items {
-                    println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
-                }
-            },
-            Err(e) => println!("{}", e)
-        }
-    } else if args.action == "create-item" {
-        match get_vaults(&mut app, &mut apiclient).await {
-            Ok(_vaults) => {
-                for v in &app.client_state.vaults {
-                    println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
-                }
-            },
-            Err(e) => println!("{}", e)
-        }
-        let selected_vault = app.client_state.vaults.get(&args.vault_name.unwrap()).unwrap();
-        let vault_id = selected_vault.vault_id;
-        let _ = create_vault_item(&mut app, &vault_id, &args.secret_name.unwrap(), &args.secret_content.unwrap(), &mut apiclient).await.unwrap();
-    } else if args.action == "update-item" {
-        let old_name = args.old_secret_name.unwrap().clone();
-        let new_name = args.secret_name.unwrap().clone();
-        let new_secret = args.secret_content.unwrap().clone();
-        match get_vaults(&mut app, &mut apiclient).await {
-            Ok(_vaults) => {
-                for v in &app.client_state.vaults {
-                    println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
-                }
-            },
-            Err(e) => println!("{}", e)
-        }
-        let vault_name = args.vault_name.unwrap().clone();
-        let vault_id = app.client_state.vaults.get(&vault_name).unwrap().vault_id;
-
-        match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
-            Ok(items) => {
-                for i in &items {
-                    if i.name == old_name {
-                        let _ = update_vault_item(&mut app, i.id, &new_name, &new_secret, &mut apiclient).await;
+    match &args.action {
+        Actions::Signup { username, password } => {
+            signup(&mut app, username, &password, &mut apiclient).await;
+            let _ = login(&mut app, &password, &mut apiclient).await;
+            let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
+        },
+        Actions::Login { password } => {
+            let _ = login(&mut app, password, &mut apiclient).await;
+            let _ = get_devices(&mut app, &mut apiclient).await;
+            println!("Device: {}", app.client_state.auth_state.device_id);
+        },
+        Actions::CreateVault { vault_name } => {
+            let _ = create_vault(&mut app, vault_name, &mut apiclient).await;
+        },
+        Actions::GetVaults => {
+            match get_vaults(&mut app, &mut apiclient).await {
+                Ok(_vaults) => {
+                    for v in app.client_state.vaults {
+                        println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
                     }
-                }
-                
-            },
-            Err(e) => println!("{}", e)
-        }
+                },
+                Err(e) => println!("{}", e)
+            }
+        },
+        Actions::UpdateVault { new_vault_name, current_vault_name } => {
+            let _ = get_vaults(&mut app, &mut apiclient).await;
+            let vault_to_edit = app.client_state.vaults.get(current_vault_name).unwrap().clone();
+            let _ = update_vault(&mut app, &new_vault_name, vault_to_edit.to_owned(), &mut apiclient).await;
+        },
+        Actions::GetItems { vault_name} => {
+            let _ = app.get_vault(&vault_name);
+            let selected_vault = app.client_state.vaults.get(vault_name).unwrap();
+            let vault_id = selected_vault.vault_id;
+            match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
+                Ok(items) => {
+                    for i in items {
+                        println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
+                    }
+                },
+                Err(e) => println!("{}", e)
+            }
+        },
+        Actions::CreateItem { secret_name, secret_content, vault_name } => {
+            let _ = get_vaults(&mut app, &mut apiclient).await;
+            let selected_vault = app.client_state.vaults.get(vault_name).unwrap();
+            let vault_id = selected_vault.vault_id;
+            let _ = create_vault_item(&mut app, &vault_id, secret_name, secret_content, &mut apiclient).await.unwrap();
+        },
+        Actions::UpdateItem { old_secret_name, new_secret_name, new_secret_content, vault_name } => {
+            match get_vaults(&mut app, &mut apiclient).await {
+                Ok(_vaults) => {
+                    for v in &app.client_state.vaults {
+                        println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
+                    }
+                },
+                Err(e) => println!("{}", e)
+            }
+            let vault_id = app.client_state.vaults.get(vault_name).unwrap().vault_id;
+            let _ = get_vault_items(&mut app, &vault_id, &mut apiclient).await;
+            let current_vault_item_id = app.client_state.item_ids.get(old_secret_name).unwrap().clone();
+            let item_to_update = get_vault_item(&mut app, &current_vault_item_id, &mut apiclient).await.unwrap();
 
-        
-
+            let _ = update_vault_item(&mut app, item_to_update.id, new_secret_name, new_secret_content, &mut apiclient).await;
+        },
     }
-    
 }

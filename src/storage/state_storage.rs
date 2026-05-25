@@ -36,6 +36,7 @@ pub struct ClientState {
     pub auth_state: AuthState,
     pub vaults: HashMap<String, Vault>,
     pub vault_ids: Vec<Uuid>,
+    pub item_ids: HashMap<String, Uuid>,
     
 }
 
@@ -60,7 +61,7 @@ impl AuthState {
 
 impl ClientState {
     pub fn new() -> anyhow::Result<Self> {
-        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new(), vault_ids: vec![] })
+        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new(), vault_ids: vec![], item_ids: HashMap::new() })
     }
 }
 
@@ -111,23 +112,25 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn set_account_key(&self, account_key: EncryptedItem) -> anyhow::Result<()> {
+    pub fn set_account_key(&mut self, account_key: EncryptedItem) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(TABLE)?;
             table.insert("account_key", serde_json::to_string(&account_key)?.as_str())?;
         }
         write_txn.commit()?;
+        self.client_state.auth_state.account_key = account_key;
         Ok(())
     }
 
-    pub fn set_jwt_token(&self, jwt: &str) -> anyhow::Result<()> {
+    pub fn set_jwt_token(&mut self, jwt: &str) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(TABLE)?;
             table.insert("jwt", jwt)?;
         }
         write_txn.commit()?;
+        self.client_state.auth_state.jwt = Arc::from(jwt.to_string());
         Ok(())
     }
 

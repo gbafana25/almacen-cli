@@ -112,6 +112,17 @@ pub async fn get_vaults(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyho
        
 }
 
+pub async fn get_vault(app: &mut AppConfig, vault_id: &Uuid, apiclient: &mut ApiClient) -> anyhow::Result<VaultResponse> {
+    match apiclient.get_vault_by_id(vault_id).await {
+        Ok(vault) => {
+            app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: vec![] })?;
+            app.get_vault(&vault.name)?;
+            return Ok(vault);
+        },
+        Err(e) => Err(e.into()),
+    }
+}
+
 pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let vault_response = apiclient.update_vault(EditVaultRequest { name: new_name.to_string(), device_id: app.client_state.auth_state.device_id }, &vault.vault_id).await?;
     let _ = app.set_vault(&vault.vault_name, Vault { vault_name: vault_response.name, vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
@@ -123,7 +134,9 @@ pub async fn create_vault_item(app: &mut AppConfig, vault_id: &Uuid, name: &str,
     let hash = derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
     let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
     let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
-    apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: *vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
+    let item_response = apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: *vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
+    app.client_state.item_ids.insert(item_response.name, item_response.id);
+
     Ok(())
 
 }
@@ -135,10 +148,25 @@ pub async fn get_vault_items(app: &mut AppConfig, vault_id: &Uuid, apiclient: &m
             let mut decrypteditems: Vec<DecryptedVaultItem> = vec![];
             for i in &encrypted_vault_items {
                 decrypteditems.push(DecryptedVaultItem { id: i.id, name: i.name.clone(), content: String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &i.ciphertext, &i.nonce).unwrap()).unwrap() });
+                app.client_state.item_ids.insert(i.name.clone(), i.id);
             }
             return Ok(decrypteditems);
         },
         Err(e) => Err(e)
+    }
+}
+
+pub async fn get_vault_item(app: &mut AppConfig, vault_item_id: &Uuid, apiclient: &mut ApiClient) -> anyhow::Result<DecryptedVaultItem> {
+    match apiclient.get_item_by_id(vault_item_id).await {
+        Ok(item) => {
+            match derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt) {
+                Ok(hash) => {
+                    return Ok(DecryptedVaultItem { id: item.id, name: item.name, content: String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &item.ciphertext, &item.nonce).unwrap()).unwrap() })
+                },
+                Err(e) => Err(e),
+            }
+        },
+        Err(e) => Err(e.into()),
     }
 }
 

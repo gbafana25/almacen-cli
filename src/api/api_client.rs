@@ -103,6 +103,18 @@ impl ApiClient {
         response.json::<Vec<VaultResponse>>().await
     }
 
+    pub async fn get_vault_by_id(&self, vault_id: &Uuid) -> Result<VaultResponse, reqwest::Error> {
+        let url = format!("{}/vaults/{}", self.base_url, vault_id);
+
+        let response = self.client
+            .get(&url)
+            .header(AUTHORIZATION, &self.jwt)
+            .send()
+            .await?;
+
+        response.json::<VaultResponse>().await
+    }
+
     pub async fn update_vault(&self, vault_request: EditVaultRequest, vault_id: &Uuid) -> Result<VaultResponse, reqwest::Error> {
         let url = format!("{}/vaults/{}", self.base_url, vault_id);
 
@@ -130,7 +142,7 @@ impl ApiClient {
     }
 
     pub async fn get_items(&self, vault_id: Uuid) -> Result<Vec<VaultItemResponse>, reqwest::Error> {
-        let url = format!("{}/vault-items/{}", self.base_url, vault_id);
+        let url = format!("{}/vault-items/vault/{}", self.base_url, vault_id);
 
         let response = self.client
             .get(&url)
@@ -140,6 +152,18 @@ impl ApiClient {
 
         response.json::<Vec<VaultItemResponse>>().await
 
+    }
+
+    pub async fn get_item_by_id(&self, vault_item_id: &Uuid) -> Result<VaultItemResponse, reqwest::Error> {
+        let url = format!("{}/vault-items/item/{}", self.base_url, vault_item_id);
+
+        let response = self.client
+            .get(&url)
+            .header(AUTHORIZATION, &self.jwt)
+            .send()
+            .await?;
+
+        response.json::<VaultItemResponse>().await
     }
 
     pub async fn update_item(&self, vault_item_request: EditVaultItemRequest, vault_item_id: Uuid) -> Result<VaultItemResponse, reqwest::Error> {
