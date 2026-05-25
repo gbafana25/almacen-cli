@@ -80,32 +80,29 @@ pub async fn get_devices(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyh
 
 pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let vault_req = CreateVaultRequest { name: String::from(vault_name), device_id: app.client_state.auth_state.device_id };
-    apiclient.create_vault(vault_req).await?;
+    let vault_response = apiclient.create_vault(vault_req).await?;
+    app.set_vault(&vault_name.to_string(), Vault { vault_name: vault_response.name, vault_id: vault_response.id, vault_key: vec![] })?;
+    app.get_vault(&vault_name.to_string())?;
     Ok(())
 }
 
 pub async fn get_vaults(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultResponse>> {
     match apiclient.get_vaults().await {
         Ok(vault_response) => {
-            match derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec()) {
-                Ok(hash) => {
-                    app.client_state.vault_ids.clear();
-                    for vault in &vault_response {
-                        match app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap()}) {
-                            Ok(_) => {},
-                            Err(e) => println!("{}", e),
-                        }
-                        match app.get_vault(&vault.name) {
-                            Ok(_) => {},
-                            Err(e) => println!("{}", e),
-                        }
-                        app.client_state.vault_ids.push(vault.id);
-                    }
-                    return Ok(vault_response);
-                },
-                Err(e) => Err(e)
+            app.client_state.vault_ids.clear();
+            for vault in &vault_response {
+                match app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: vec![] }) {
+                    Ok(_) => {},
+                    Err(e) => println!("{}", e),
+                }
+                match app.get_vault(&vault.name) {
+                    Ok(_) => {},
+                    Err(e) => println!("{}", e),
+                }
+                app.client_state.vault_ids.push(vault.id);
             }
-            
+            return Ok(vault_response);
+       
         },
         Err(e) => Err(e.into())
     }
@@ -125,8 +122,8 @@ pub async fn get_vault(app: &mut AppConfig, vault_id: &Uuid, apiclient: &mut Api
 
 pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let vault_response = apiclient.update_vault(EditVaultRequest { name: new_name.to_string(), device_id: app.client_state.auth_state.device_id }, &vault.vault_id).await?;
-    let _ = app.set_vault(&vault.vault_name, Vault { vault_name: vault_response.name, vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
-    let _ = app.get_vault(&vault.vault_name);
+    let _ = app.set_vault(&vault_response.name.clone(), Vault { vault_name: vault_response.name.clone(), vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
+    let _ = app.get_vault(&vault_response.name);
     Ok(())
 }
 
@@ -150,6 +147,7 @@ pub async fn get_vault_items(app: &mut AppConfig, vault_id: &Uuid, apiclient: &m
                 decrypteditems.push(DecryptedVaultItem { id: i.id, name: i.name.clone(), content: String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &i.ciphertext, &i.nonce).unwrap()).unwrap() });
                 app.client_state.item_ids.insert(i.name.clone(), i.id);
             }
+            app.set_item_ids()?;
             return Ok(decrypteditems);
         },
         Err(e) => Err(e)

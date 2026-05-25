@@ -1,4 +1,4 @@
-use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
+use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
 use clap::{Parser, Subcommand};
 
 pub mod api;
@@ -23,7 +23,7 @@ enum Actions {
     UpdateVault { new_vault_name: String, current_vault_name: String },
     GetItems { vault_name: String },
     CreateItem { secret_name: String, secret_content: String, vault_name: String },
-    UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: String, vault_name: String },
+    UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: String },
 }
 
 #[tokio::main]
@@ -36,6 +36,7 @@ async fn main() {
     let _ = app.get_shared_secret();
     let _ = app.get_account_key();
     let _ = app.get_password();
+    
     let mut apiclient = api_client::ApiClient::new("http://localhost:8000".to_string(), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
     
     match &args.action {
@@ -68,9 +69,9 @@ async fn main() {
             let _ = update_vault(&mut app, &new_vault_name, vault_to_edit.to_owned(), &mut apiclient).await;
         },
         Actions::GetItems { vault_name} => {
-            let _ = app.get_vault(&vault_name);
-            let selected_vault = app.client_state.vaults.get(vault_name).unwrap();
-            let vault_id = selected_vault.vault_id;
+            let _ = app.get_vault(vault_name);
+            let vault_id = app.client_state.vaults.get(vault_name).unwrap().vault_id;
+            let _ = get_vault(&mut app, &vault_id, &mut apiclient).await;
             match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
                 Ok(items) => {
                     for i in items {
@@ -86,7 +87,8 @@ async fn main() {
             let vault_id = selected_vault.vault_id;
             let _ = create_vault_item(&mut app, &vault_id, secret_name, secret_content, &mut apiclient).await.unwrap();
         },
-        Actions::UpdateItem { old_secret_name, new_secret_name, new_secret_content, vault_name } => {
+        Actions::UpdateItem { old_secret_name, new_secret_name, new_secret_content } => {
+            let _ = app.get_item_ids();
             match get_vaults(&mut app, &mut apiclient).await {
                 Ok(_vaults) => {
                     for v in &app.client_state.vaults {
@@ -95,8 +97,6 @@ async fn main() {
                 },
                 Err(e) => println!("{}", e)
             }
-            let vault_id = app.client_state.vaults.get(vault_name).unwrap().vault_id;
-            let _ = get_vault_items(&mut app, &vault_id, &mut apiclient).await;
             let current_vault_item_id = app.client_state.item_ids.get(old_secret_name).unwrap().clone();
             let item_to_update = get_vault_item(&mut app, &current_vault_item_id, &mut apiclient).await.unwrap();
 

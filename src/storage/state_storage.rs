@@ -7,13 +7,13 @@ use uuid::Uuid;
 const TABLE: TableDefinition<&str, &str> = TableDefinition::new("app_data");
 const BYTETABLE: TableDefinition<&str, Vec<u8>> = TableDefinition::new("raw_app_data");
 
-#[derive(Serialize, Deserialize, Default, Clone)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct EncryptedItem {
     pub ciphertext: Arc<String>,
     pub nonce: Arc<String>,
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct AuthState {
     pub account_key: EncryptedItem,
     pub salt: Arc<Vec<u8>>,
@@ -24,14 +24,26 @@ pub struct AuthState {
     pub password: Arc<String>,
 }
 
-#[derive(Serialize, Deserialize, Default, Clone)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct Vault {
     pub vault_name: String,
     pub vault_id: Uuid,
     pub vault_key: Vec<u8>,
 }
 
-#[derive(Default)]
+#[derive(Serialize, Deserialize)]
+pub struct ItemStore {
+    pub item_name: String,
+    pub item_id: Uuid,
+}
+
+impl From<(String, Uuid)> for ItemStore {
+    fn from(value: (String, Uuid)) -> Self {
+        Self { item_name: value.0, item_id: value.1 }
+    }
+}
+
+#[derive(Default, Debug)]
 pub struct ClientState {
     pub auth_state: AuthState,
     pub vaults: HashMap<String, Vault>,
@@ -201,6 +213,27 @@ impl AppConfig {
 
     pub fn get_password(&mut self) -> anyhow::Result<()> {
         self.client_state.auth_state.password = self.read_value("password")?.into();
+        Ok(())
+    }
+
+    // construct a vector of ItemStore { item_name, item_id } from the item_ids hashmap used in the client state
+    pub fn set_item_ids(&self) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            let item_vector: Vec<ItemStore> = self.client_state.item_ids.clone().into_iter().map(Into::into).collect();
+            table.insert("item_ids", serde_json::to_string(&item_vector)?.as_str())?;
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    // repopulate the item_ids hashmap using the vector of ItemStore
+    pub fn get_item_ids(&mut self) -> anyhow::Result<()> {
+        let item_vector: Vec<ItemStore> = serde_json::from_str(&self.read_value("item_ids")?)?;
+        for i in item_vector {
+            self.client_state.item_ids.insert(i.item_name, i.item_id);
+        }
         Ok(())
     }
 }
