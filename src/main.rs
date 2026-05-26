@@ -100,14 +100,6 @@ async fn main() {
         },
         Actions::UpdateItem { old_secret_name, new_secret_name, new_secret_content } => {
             let _ = app.get_item_ids();
-            match get_vaults(&mut app, &mut apiclient).await {
-                Ok(_vaults) => {
-                    for v in &app.client_state.vaults {
-                        println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
-                    }
-                },
-                Err(e) => println!("{}", e)
-            }
             let current_vault_item_id = app.client_state.item_ids.get(old_secret_name).unwrap().clone();
             let item_to_update = get_vault_item(&mut app, &current_vault_item_id, &mut apiclient).await.unwrap();
             match new_secret_content {

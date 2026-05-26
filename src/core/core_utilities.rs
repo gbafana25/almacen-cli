@@ -125,6 +125,7 @@ pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, api
     // remove stale vault data (end up with 2 entries)
     let _ = app.set_vault(&vault_response.name.clone(), Vault { vault_name: vault_response.name.clone(), vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
     let _ = app.get_vault(&vault_response.name);
+    let _ = app.remove_vault(&vault.vault_name);
     Ok(())
 }
 

@@ -206,6 +206,17 @@ impl AppConfig {
         Ok(())
     }
 
+    pub fn remove_vault(&mut self, vault_name: &String) -> anyhow::Result<()> {
+        self.client_state.vaults.remove(&vault_name.to_string());
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.remove(&*vault_name.to_string())?;
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
     pub fn set_password(&self, password: &str) -> anyhow::Result<()> {
         self.write_string_value("password", password)?;
         Ok(())
