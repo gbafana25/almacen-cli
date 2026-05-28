@@ -1,6 +1,6 @@
 # almacen-cli
 
-- get single item + copy to terminal
+- create clipboard handler module to use xclip command on linux, arboard everywhere else
 - develop tui: https://ratatui.rs/
 - secret should be shared manually (text/qr code) when setting up new device
 - unit tests

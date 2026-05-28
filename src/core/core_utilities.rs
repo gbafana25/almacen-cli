@@ -135,7 +135,7 @@ pub async fn create_vault_item(app: &mut AppConfig, vault_id: &Uuid, name: &str,
     let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
     let item_response = apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: *vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
     app.client_state.item_ids.insert(item_response.name, item_response.id);
-
+    let _ = app.set_item_ids();
     Ok(())
 
 }
@@ -174,7 +174,9 @@ pub async fn update_vault_item(app: &mut AppConfig, vault_item_id: Uuid, name: &
     let hash = derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
     let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
     let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
-    let _ = apiclient.update_item(EditVaultItemRequest { name: name.to_string(), encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string() }, vault_item_id).await?;
+    let updated_item = apiclient.update_item(EditVaultItemRequest { name: name.to_string(), encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string() }, vault_item_id).await?;
+    app.client_state.item_ids.insert(updated_item.name, updated_item.id);
+    let _ = app.set_item_ids();
     Ok(())
 
 }

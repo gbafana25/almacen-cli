@@ -1,6 +1,7 @@
-use std::io::{self, Read};
+use std::{io::{self, Read, Write}, process::{Command, Stdio}};
 
 use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
+use arboard::Clipboard;
 use clap::{Parser, Subcommand};
 
 pub mod api;
@@ -24,6 +25,7 @@ enum Actions {
     GetVaults,
     UpdateVault { new_vault_name: String, current_vault_name: String },
     GetItems { vault_name: String },
+    GetItem { item_name: String, vault_name: String },
     CreateItem { secret_name: String, vault_name: String, secret_content: Option<String> },
     UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: Option<String> },
 }
@@ -31,7 +33,16 @@ enum Actions {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+    let mut child = Command::new("xclip")
+        .args(["-selection", "clipboard"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    
+    let mut clipboard = Clipboard::new().unwrap();
+
     let mut app: AppConfig = AppConfig::new().unwrap();
+    
     let _ = app.get_device_id();
     let _ = app.get_jwt_token();
     let _ = app.get_salt();
@@ -81,6 +92,33 @@ async fn main() {
                     }
                 },
                 Err(e) => println!("{}", e)
+            }
+        },
+        Actions::GetItem { item_name, vault_name } => {
+            let _ = app.get_vault(vault_name);
+            let _ = app.get_item_ids();
+            let vault_id = app.client_state.vaults.get(vault_name).unwrap().vault_id;
+            let item_id = app.client_state.item_ids.get(item_name).unwrap().clone();
+            let _ = get_vault(&mut app, &vault_id, &mut apiclient).await;
+            match get_vault_item(&mut app, &item_id, &mut apiclient).await {
+                Ok(item) => {
+                    println!("{} ({}): {}", item.name, item.id, item.content);
+                    if cfg!(target_os = "linux") {
+                        child
+                            .stdin
+                            .as_mut()
+                            .unwrap()
+                            .write_all(item.content.as_bytes())
+                            .unwrap();
+                    }
+                    match clipboard.set_text(item.content.to_owned()) {
+                        Ok(_) => {
+                            println!("Secret copied to clipboard");
+                        },
+                        Err(e) => println!("Error: {}", e),
+                    }
+                },
+                Err(e) => println!("{}", e),
             }
         },
         Actions::CreateItem { secret_name, vault_name, secret_content } => {

@@ -26,6 +26,8 @@ redb = "4.1.0"
 
 base64 = "0.22.1"
 
+arboard = "3.6.1"
+
 rand = { version = "0.10.1", features = ["std_rng"] }
 
 [dependencies.uuid]
