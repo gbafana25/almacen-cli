@@ -1,6 +1,6 @@
 # almacen-cli
 
-- better output formatting for cli mode
+- get single item + copy to terminal
 - develop tui: https://ratatui.rs/
 - secret should be shared manually (text/qr code) when setting up new device
 - unit tests
