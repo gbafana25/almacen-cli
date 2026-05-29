@@ -97,9 +97,7 @@ async fn main() {
         Actions::GetItem { item_name, vault_name } => {
             let _ = app.get_vault(vault_name);
             let _ = app.get_item_ids();
-            let vault_id = app.client_state.vaults.get(vault_name).unwrap().vault_id;
             let item_id = app.client_state.item_ids.get(item_name).unwrap().clone();
-            let _ = get_vault(&mut app, &vault_id, &mut apiclient).await;
             match get_vault_item(&mut app, &item_id, &mut apiclient).await {
                 Ok(item) => {
                     println!("{} ({}): {}", item.name, item.id, item.content);
