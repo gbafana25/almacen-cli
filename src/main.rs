@@ -1,7 +1,6 @@
-use std::{io::{self, Read, Write}, process::{Command, Stdio}};
+use std::{io::{self, Read}};
 
-use crate::{api::api_client, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
-use arboard::Clipboard;
+use crate::{api::api_client, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
 use clap::{Parser, Subcommand};
 
 pub mod api;
@@ -9,6 +8,7 @@ pub mod models;
 pub mod storage;
 pub mod encryption;
 pub mod core;
+pub mod clipboard;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -33,13 +33,8 @@ enum Actions {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
-    let mut child = Command::new("xclip")
-        .args(["-selection", "clipboard"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
     
-    let mut clipboard = Clipboard::new().unwrap();
+    let mut clipboard_handler = ClipboardHandler::new(clipboard::clipboard_handler::SystemTypes::Linux).unwrap();
 
     let mut app: AppConfig = AppConfig::new().unwrap();
     
@@ -59,9 +54,13 @@ async fn main() {
             let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
         },
         Actions::Login { password } => {
-            let _ = login(&mut app, password, &mut apiclient).await;
-            let _ = get_devices(&mut app, &mut apiclient).await;
-            println!("Device: {}", app.client_state.auth_state.device_id);
+            match login(&mut app, password, &mut apiclient).await {
+                Ok(_) => {
+                    let _ = get_devices(&mut app, &mut apiclient).await;
+                    println!("Device: {}", app.client_state.auth_state.device_id);
+                },
+                Err(e) => println!("{}", e),
+            }
         },
         Actions::CreateVault { vault_name } => {
             let _ = create_vault(&mut app, vault_name, &mut apiclient).await;
@@ -83,16 +82,27 @@ async fn main() {
         },
         Actions::GetItems { vault_name} => {
             let _ = app.get_vault(vault_name);
-            let vault_id = app.client_state.vaults.get(vault_name).unwrap().vault_id;
-            let _ = get_vault(&mut app, &vault_id, &mut apiclient).await;
-            match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
-                Ok(items) => {
-                    for i in items {
-                        println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
+            match app.client_state.vaults.get(vault_name) {
+                Some(vault) => {
+                    let vault_id = vault.vault_id;
+                    match get_vault(&mut app, &vault_id, &mut apiclient).await {
+                        Ok(_) => {
+                            match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
+                                Ok(items) => {
+                                    for i in items {
+                                        println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
+                                    }
+                                },
+                                Err(e) => println!("{}", e)
+                            }
+                        },
+                        Err(_e) => println!("Unable to retrieve vault1"),
                     }
                 },
-                Err(e) => println!("{}", e)
+                None => println!("Unable to retrieve vault from local storage"),
             }
+            
+            
         },
         Actions::GetItem { item_name, vault_name } => {
             let _ = app.get_vault(vault_name);
@@ -101,20 +111,7 @@ async fn main() {
             match get_vault_item(&mut app, &item_id, &mut apiclient).await {
                 Ok(item) => {
                     println!("{} ({}): {}", item.name, item.id, item.content);
-                    if cfg!(target_os = "linux") {
-                        child
-                            .stdin
-                            .as_mut()
-                            .unwrap()
-                            .write_all(item.content.as_bytes())
-                            .unwrap();
-                    }
-                    match clipboard.set_text(item.content.to_owned()) {
-                        Ok(_) => {
-                            println!("Secret copied to clipboard");
-                        },
-                        Err(e) => println!("Error: {}", e),
-                    }
+                    let _ = clipboard_handler.copy_to_clipboard(&item.content);
                 },
                 Err(e) => println!("{}", e),
             }
