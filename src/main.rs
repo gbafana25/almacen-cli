@@ -1,6 +1,6 @@
 use std::{io::{self, Read}};
 
-use crate::{api::api_client, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
+use crate::{api::api_client, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig, tui::tui_module::{TuiModule}};
 use crate::encryption::encryption_helpers::generate_password;
 use clap::{Parser, Subcommand};
 
@@ -10,6 +10,7 @@ pub mod storage;
 pub mod encryption;
 pub mod core;
 pub mod clipboard;
+pub mod tui;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -29,6 +30,7 @@ enum Actions {
     GetItem { item_name: String, vault_name: String },
     CreateItem { secret_name: String, vault_name: String, #[arg(conflicts_with = "generate")] secret_content: Option<String>, #[arg(long)] generate: bool },
     UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: Option<String> },
+    Tui,
 }
 
 #[tokio::main]
@@ -151,5 +153,8 @@ async fn main() {
             }
             
         },
+        Actions::Tui => {
+            ratatui::run(|terminal| TuiModule::default().run(terminal)).unwrap();
+        }
     }
 }

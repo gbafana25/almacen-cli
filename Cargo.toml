@@ -28,6 +28,10 @@ base64 = "0.22.1"
 
 arboard = "3.6.1"
 
+ratatui = "0.30.0"
+
+color-eyre = "0.6.3"
+
 rand = { version = "0.10.1", features = ["std_rng"] }
 
 [dependencies.uuid]
