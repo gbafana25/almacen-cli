@@ -27,7 +27,7 @@ enum Actions {
     UpdateVault { new_vault_name: String, current_vault_name: String },
     GetItems { vault_name: String },
     GetItem { item_name: String, vault_name: String },
-    CreateItem { secret_name: String, vault_name: String, mode: String, secret_content: Option<String> },
+    CreateItem { secret_name: String, vault_name: String, #[arg(conflicts_with = "generate")] secret_content: Option<String>, #[arg(long)] generate: bool },
     UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: Option<String> },
 }
 
@@ -117,26 +117,23 @@ async fn main() {
                 Err(e) => println!("{}", e),
             }
         },
-        Actions::CreateItem { secret_name, vault_name, mode, secret_content} => {
+        Actions::CreateItem { secret_name, vault_name, secret_content, generate } => {
             let _ = get_vaults(&mut app, &mut apiclient).await;
             let selected_vault = app.client_state.vaults.get(vault_name).unwrap();
             let vault_id = selected_vault.vault_id;
-            match secret_content {
-                Some(content) => {
-                    if mode == "arg" {
-                        let _ = create_vault_item(&mut app, &vault_id, secret_name, content, &mut apiclient).await.unwrap();
-                    }
-                },
-                None => {
-                    if mode == "generate" {
-                        let _ = create_vault_item(&mut app, &vault_id, secret_name, &generate_password(), &mut apiclient).await.unwrap();
-                    } else if mode == "stdin" {
+            let secret_data = if *generate {
+                generate_password()
+            } else {
+                match secret_content {
+                    Some(content) => content.to_string(),
+                    None => {
                         let mut buffer = String::new();
                         let _ = io::stdin().read_to_string(&mut buffer).unwrap();
-                        let _ = create_vault_item(&mut app, &vault_id, secret_name, &buffer, &mut apiclient).await.unwrap();
+                        buffer
                     }
-                },
-            }
+                }
+            };
+            create_vault_item(&mut app, &vault_id, secret_name, &secret_data, &mut apiclient).await.unwrap();
         },
         Actions::UpdateItem { old_secret_name, new_secret_name, new_secret_content } => {
             let _ = app.get_item_ids();
