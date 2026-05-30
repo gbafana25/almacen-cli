@@ -1,6 +1,7 @@
 use std::{io::{self, Read}};
 
 use crate::{api::api_client, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig};
+use crate::encryption::encryption_helpers::generate_password;
 use clap::{Parser, Subcommand};
 
 pub mod api;
@@ -26,7 +27,7 @@ enum Actions {
     UpdateVault { new_vault_name: String, current_vault_name: String },
     GetItems { vault_name: String },
     GetItem { item_name: String, vault_name: String },
-    CreateItem { secret_name: String, vault_name: String, secret_content: Option<String> },
+    CreateItem { secret_name: String, vault_name: String, mode: String, secret_content: Option<String> },
     UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: Option<String> },
 }
 
@@ -116,18 +117,24 @@ async fn main() {
                 Err(e) => println!("{}", e),
             }
         },
-        Actions::CreateItem { secret_name, vault_name, secret_content } => {
+        Actions::CreateItem { secret_name, vault_name, mode, secret_content} => {
             let _ = get_vaults(&mut app, &mut apiclient).await;
             let selected_vault = app.client_state.vaults.get(vault_name).unwrap();
             let vault_id = selected_vault.vault_id;
             match secret_content {
                 Some(content) => {
-                    let _ = create_vault_item(&mut app, &vault_id, secret_name, content, &mut apiclient).await.unwrap();
+                    if mode == "arg" {
+                        let _ = create_vault_item(&mut app, &vault_id, secret_name, content, &mut apiclient).await.unwrap();
+                    }
                 },
                 None => {
-                    let mut buffer = String::new();
-                    let _ = io::stdin().read_to_string(&mut buffer).unwrap();
-                    let _ = create_vault_item(&mut app, &vault_id, secret_name, &buffer, &mut apiclient).await.unwrap();
+                    if mode == "generate" {
+                        let _ = create_vault_item(&mut app, &vault_id, secret_name, &generate_password(), &mut apiclient).await.unwrap();
+                    } else if mode == "stdin" {
+                        let mut buffer = String::new();
+                        let _ = io::stdin().read_to_string(&mut buffer).unwrap();
+                        let _ = create_vault_item(&mut app, &vault_id, secret_name, &buffer, &mut apiclient).await.unwrap();
+                    }
                 },
             }
         },

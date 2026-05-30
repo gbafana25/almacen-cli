@@ -12,6 +12,7 @@ use argon2::{
 use rand::prelude::*;
 use base64::prelude::*;
 use crate::storage::state_storage::EncryptedItem;
+use rand::distr::{Alphanumeric, SampleString}; 
 
 pub fn generate_secret_key() -> Vec<u8> {
     let mut rng: StdRng = rand::make_rng();
@@ -32,6 +33,10 @@ pub fn generate_salt() -> Vec<u8> {
     let mut data = vec![0u8; 16];
     rng.fill_bytes(&mut data);
     data
+}
+
+pub fn generate_password() -> String {
+    Alphanumeric.sample_string(&mut rand::rng(), 32)
 }
 
 pub fn derive_kek(password: &str, secret_key: &mut Vec<u8>, salt: &Vec<u8>) -> anyhow::Result<String> {
