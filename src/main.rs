@@ -154,7 +154,9 @@ async fn main() {
             
         },
         Actions::Tui => {
-            ratatui::run(|terminal| TuiModule::default().run(terminal)).unwrap();
+            let mut terminal = ratatui::init();
+            TuiModule::default().run(&mut terminal, &mut app, &mut apiclient).await.unwrap();
+            
         }
     }
 }
