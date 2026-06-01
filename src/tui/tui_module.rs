@@ -1,51 +1,74 @@
+use ratatui::layout::{Constraint, Layout};
+use ratatui::style::Style;
 use ratatui::{
-    DefaultTerminal, Frame, crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind}, style::{Style, Stylize}, symbols::border, text::{Line, Text}, widgets::{Block, List, ListDirection, Padding, Paragraph, Widget}
+    DefaultTerminal, Frame, crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind}, style::Stylize, symbols::border, text::{Line, Text}, widgets::{Block, List, ListState, Paragraph, StatefulWidget, Widget}
 };
-use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}};
+use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
 
 #[derive(Debug, Default)]
 pub struct TuiModule {
     pub exit: bool,
     pub status_text: String,
     pub vault_info: Vec<Vault>,
+    pub list_state: ListState,
+    pub program_mode: ProgramMode,
 }
 
-impl Widget for &TuiModule {
-    fn render(self, area: ratatui::prelude::Rect, buf: &mut ratatui::prelude::Buffer) {
+#[derive(Debug, Default)]
+pub enum ProgramMode {
+    #[default]
+    Command,
+    Search,
+}
+
+impl StatefulWidget for &TuiModule {
+    type State = ListState;
+
+    fn render(self, area: ratatui::prelude::Rect, buf: &mut ratatui::prelude::Buffer, state: &mut Self::State) {
         let title = Line::from("Almacen Password Manager".bold());
         let instructions = Line::from(vec![
-            "<l>: ".into(),
-            "login ".blue().bold(),
             "<s>: ".into(),
-            "signup".blue().bold(),
+            "login ".blue().bold(),
             "<v>: ".into(),
             " get vaults".blue().bold(),
         ]);
 
-        let block = Block::bordered()
-            .title(title.centered())
-            .title_bottom(instructions.centered())
-            .border_set(border::THICK);
+        let search_mode_instructions = Line::from(vec![
+            "(Search Mode)".bold(),
+        ]);
 
+        let block = match self.program_mode {
+            Command => Block::bordered().title(title.centered()).title_bottom(instructions.centered()).green().border_set(border::THICK),
+            Search =>  Block::bordered().title(title.centered()).title_bottom(search_mode_instructions.centered()).yellow().border_set(border::THICK)
+        };
 
         let welcome_text = Text::from(vec![Line::from(vec![
-            "Start".into(),
-            " text ".into(),
             self.status_text.clone().into(),
         ])]);
 
         let items: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
 
-        List::new(items)
-            .block(Block::bordered().padding(Padding::top(2)))
-            .style(Style::new().white())
-            .direction(ListDirection::TopToBottom)
-            .render(area, buf);
+        let chunks = Layout::vertical([
+            Constraint::Length(4),
+            Constraint::Min(0),
+        ]).split(area);
 
         Paragraph::new(welcome_text)
-            .centered()
             .block(block)
-            .render(area, buf);
+            .render(chunks[0], buf);
+
+
+        StatefulWidget::render(
+            List::new(items)
+                .block(Block::bordered())
+                .highlight_style(Style::new().bold())
+                .highlight_symbol(">> "),
+            chunks[1],
+            buf,
+            state,
+        );
+
+
 
     }
 }
@@ -60,28 +83,65 @@ impl TuiModule {
         Ok(())
     }
 
-    fn draw(&self, frame: &mut Frame) {
-        frame.render_widget(self, frame.area());
+    fn draw(&mut self, frame: &mut Frame) {
+        frame.render_stateful_widget(&*self, frame.area(), &mut self.list_state.clone());
     }
 
     async fn handle_events(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<()> {
         match event::read()? {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
-                self.handle_key_event(key_event, app, apiclient).await
+                match self.program_mode {
+                    Command => self.handle_command_events(key_event, app, apiclient).await,
+                    Search => self.handle_search_events(key_event, app, apiclient).await,
+                }
+                
             },
             _ => {}
         }
         Ok(())
     }
 
-    async fn handle_key_event(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
+    async fn handle_search_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
+        match key_event.code {
+            KeyCode::Char(anychar) => {
+                self.append_status_text(anychar);
+                self.refresh_vault_list(app, apiclient).await;
+                
+                self.vault_info.retain(|v| v.vault_name.contains(&self.status_text));
+            },
+            KeyCode::Backspace => {
+                self.backspace_status_text();
+                self.refresh_vault_list(app, apiclient).await;
+                
+                self.vault_info.retain(|v| v.vault_name.contains(&self.status_text));
+            },
+            KeyCode::Esc => {
+                self.set_program_mode(Command);
+                self.status_text.clear();
+            },
+            KeyCode::Up => self.move_up(),
+            KeyCode::Down => self.move_down(),
+            KeyCode::Enter => {
+                // get selected vaults items
+                self.status_text.clear();
+                let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
+                self.status_text = match self.vault_info.get(selected_vault_index) {
+                    Some(v) => v.vault_name.clone(),
+                    None => String::from("Error getting vault"),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    async fn handle_command_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
         let _ = apiclient;
-        let _ = app;
         match key_event.code {
             KeyCode::Char('q') => self.exit(),
-            KeyCode::Char('l') => {
-                let pass = "pass".to_string();
-                match login(app, &pass, apiclient).await {
+            KeyCode::Char('s') => {
+                app.get_password().unwrap();
+                let password = app.client_state.auth_state.password.to_string();
+                match login(app, &password, apiclient).await {
                     Ok(_) => {
                         let _ = get_devices(app, apiclient).await;
                     },
@@ -96,14 +156,31 @@ impl TuiModule {
                 match get_vaults(app, apiclient).await {
                     Ok(_vaults) => {
                         for v in &app.client_state.vaults {
-                            //println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
                             vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
                         }
                     },
                     Err(e) => println!("{}", e)
                 }
                 self.vault_info.append(&mut vaults);
-            }
+            },
+            KeyCode::Up => self.move_up(),
+            KeyCode::Down => self.move_down(),
+            KeyCode::Char('k') => self.move_up(),
+            KeyCode::Char('j') => self.move_down(),
+            KeyCode::Char('/') => {
+                self.set_program_mode(Search);
+                self.status_text.clear();
+            },
+            KeyCode::Esc => self.set_program_mode(Command),
+            KeyCode::Enter => {
+                // get selected vaults items
+                self.status_text.clear();
+                let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
+                self.status_text = match self.vault_info.get(selected_vault_index) {
+                    Some(v) => v.vault_name.clone(),
+                    None => String::from("Error getting vault"),
+                }
+            },
             _ => {}
         }
     }
@@ -114,5 +191,58 @@ impl TuiModule {
 
     fn status_text(&mut self, text: String) {
         self.status_text = text;
+    }
+
+    fn move_up(&mut self) {
+        match self.list_state.selected() {
+            Some(i) => {
+                if i == 0 {
+                    self.list_state.select(Some(self.vault_info.len() - 1));
+                } else {
+                    self.list_state.select(Some(i-1));
+                }
+            }
+            None => self.list_state.select(Some(0)),
+        }
+    }
+
+    fn move_down(&mut self) {
+        match self.list_state.selected() {
+            Some(i) => {
+                if i >= self.vault_info.len() - 1 { 
+                    self.list_state.select(Some(0));
+                } else {
+                    self.list_state.select(Some(i+1))
+                }
+            },
+            None => self.list_state.select(Some(0)),
+        }
+    }
+
+    fn set_program_mode(&mut self, mode: ProgramMode) {
+        self.program_mode = mode;
+    }
+
+    fn append_status_text(&mut self, input_char: char) {
+        self.status_text.push(input_char)
+    }
+
+    fn backspace_status_text(&mut self) {
+        self.status_text.pop();
+    }
+
+    async fn refresh_vault_list(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient) {
+        let mut vaults: Vec<Vault> = vec![];
+        self.vault_info.clear();
+        match get_vaults(app, apiclient).await {
+            Ok(_vaults) => {
+                self.vault_info.clear();
+                for v in &app.client_state.vaults {
+                    vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
+                }
+            },
+            Err(e) => println!("{}", e)
+        }
+        self.vault_info.append(&mut vaults);
     }
 }
