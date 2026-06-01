@@ -3,6 +3,7 @@ use ratatui::style::Style;
 use ratatui::{
     DefaultTerminal, Frame, crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind}, style::Stylize, symbols::border, text::{Line, Text}, widgets::{Block, List, ListState, Paragraph, StatefulWidget, Widget}
 };
+use crate::core::core_utilities::{DecryptedVaultItem, get_vault, get_vault_items};
 use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
 
 #[derive(Debug, Default)]
@@ -10,6 +11,7 @@ pub struct TuiModule {
     pub exit: bool,
     pub status_text: String,
     pub vault_info: Vec<Vault>,
+    pub item_info: Vec<DecryptedVaultItem>,
     pub list_state: ListState,
     pub program_mode: ProgramMode,
 }
@@ -46,10 +48,12 @@ impl StatefulWidget for &TuiModule {
             self.status_text.clone().into(),
         ])]);
 
-        let items: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
+        let vaults: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
+        let items: Vec<String> = self.item_info.clone().into_iter().map(|i| format!("{} {}", i.name, i.id)).collect();
 
         let chunks = Layout::vertical([
-            Constraint::Length(4),
+            Constraint::Length(3),
+            Constraint::Min(0),
             Constraint::Min(0),
         ]).split(area);
 
@@ -59,7 +63,7 @@ impl StatefulWidget for &TuiModule {
 
 
         StatefulWidget::render(
-            List::new(items)
+            List::new(vaults)
                 .block(Block::bordered())
                 .highlight_style(Style::new().bold())
                 .highlight_symbol(">> "),
@@ -68,7 +72,8 @@ impl StatefulWidget for &TuiModule {
             state,
         );
 
-
+        StatefulWidget::render(
+            List::new(items).block(Block::bordered()).highlight_style(Style::new().bold()).highlight_symbol(">> "), chunks[2], buf, state);
 
     }
 }
@@ -124,11 +129,35 @@ impl TuiModule {
             KeyCode::Enter => {
                 // get selected vaults items
                 self.status_text.clear();
+                self.item_info.clear();
                 let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
-                self.status_text = match self.vault_info.get(selected_vault_index) {
+                let vault_name = match self.vault_info.get(selected_vault_index) {
                     Some(v) => v.vault_name.clone(),
                     None => String::from("Error getting vault"),
+                };
+                let _ = app.get_vault(&vault_name);
+                match app.client_state.vaults.get(&vault_name) {
+                    Some(vault) => {
+                        let vault_id = vault.vault_id;
+                        match get_vault(app, &vault_id, apiclient).await {
+                            Ok(_) => {
+                                match get_vault_items(app, &vault_id, apiclient).await {
+                                    Ok(items) => {
+                                        for i in items {
+                                            self.item_info.push(i);
+                                            //println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
+
+                                        }
+                                    },
+                                    Err(e) => println!("{}", e)
+                                }
+                            },
+                            Err(_e) => println!("Unable to retrieve vault1"),
+                        }
+                    },
+                    None => println!("Unable to retrieve vault from local storage"),
                 }
+                
             }
             _ => {}
         }
@@ -175,10 +204,33 @@ impl TuiModule {
             KeyCode::Enter => {
                 // get selected vaults items
                 self.status_text.clear();
+                self.item_info.clear();
                 let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
-                self.status_text = match self.vault_info.get(selected_vault_index) {
+                let vault_name = match self.vault_info.get(selected_vault_index) {
                     Some(v) => v.vault_name.clone(),
                     None => String::from("Error getting vault"),
+                };
+                let _ = app.get_vault(&vault_name);
+                match app.client_state.vaults.get(&vault_name) {
+                    Some(vault) => {
+                        let vault_id = vault.vault_id;
+                        match get_vault(app, &vault_id, apiclient).await {
+                            Ok(_) => {
+                                match get_vault_items(app, &vault_id, apiclient).await {
+                                    Ok(items) => {
+                                        for i in items {
+                                            self.item_info.push(i);
+                                            //println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
+
+                                        }
+                                    },
+                                    Err(e) => println!("{}", e)
+                                }
+                            },
+                            Err(_e) => println!("Unable to retrieve vault1"),
+                        }
+                    },
+                    None => println!("Unable to retrieve vault from local storage"),
                 }
             },
             _ => {}

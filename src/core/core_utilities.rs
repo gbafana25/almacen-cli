@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 use crate::{api::{api_client::ApiClient}, encryption::encryption_helpers::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest}}, storage::state_storage::{AppConfig, Vault}};
 
+#[derive(Clone, Debug)]
 pub struct DecryptedVaultItem {
     pub id: Uuid,
     pub name: String,

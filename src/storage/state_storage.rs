@@ -31,7 +31,7 @@ pub struct Vault {
     pub vault_key: Vec<u8>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct ItemStore {
     pub item_name: String,
     pub item_id: Uuid,
