@@ -36,7 +36,6 @@ impl ClipboardHandler {
                     .unwrap()
                     .write_all(content.as_bytes()) {
                         Ok(_) => {
-                            println!("Secret copied to clipboard");
                             Ok(())
                         },
                         Err(e) => Err(e.into()),
@@ -50,7 +49,6 @@ impl ClipboardHandler {
     fn arboard_copy_to_clipboard(&mut self, content: &str) -> anyhow::Result<()> {
         match self.clipboard_arboard.set_text(content) {
             Ok(_) => {
-                println!("Secret copied to clipboard");
                 Ok(())
             },
             Err(e) => Err(e.into())

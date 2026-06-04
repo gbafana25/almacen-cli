@@ -4,18 +4,23 @@ use ratatui::{
     DefaultTerminal, Frame, crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind}, style::Stylize, symbols::border, text::{Line, Text}, widgets::{Block, List, ListState, Paragraph, StatefulWidget, Widget}
 };
 use uuid::Uuid;
-use crate::core::core_utilities::{DecryptedVaultItem, get_vault, get_vault_items};
+use crate::clipboard::clipboard_handler::ClipboardHandler;
+use crate::core::core_utilities::{DecryptedVaultItem, create_vault, create_vault_item, get_vault, get_vault_items};
+use crate::tui::tui_module::ProgramMode::{CreateItem, CreateVault};
 use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
 
 #[derive(Debug, Default)]
 pub struct TuiModule {
     pub exit: bool,
     pub status_text: String,
+    pub item_name: String,
+    pub item_value: String,
     pub vault_info: Vec<Vault>,
     pub item_info: Vec<DecryptedVaultItem>,
     pub list_state: ListState,
     pub program_mode: ProgramMode,
     pub selected_menu: SelectedMenu,
+    pub selected_item_input: SelectedItemInput,
 }
 
 #[derive(Debug, Default)]
@@ -23,6 +28,8 @@ pub enum ProgramMode {
     #[default]
     Command,
     Search,
+    CreateVault,
+    CreateItem,
 }
 
 #[derive(Debug, Default)]
@@ -32,75 +39,130 @@ pub enum SelectedMenu {
     Items,
 }
 
+#[derive(Debug, Default)]
+pub enum SelectedItemInput {
+    #[default]
+    ItemName,
+    ItemValue,
+}
+
 impl StatefulWidget for &TuiModule {
     type State = ListState;
 
     fn render(self, area: ratatui::prelude::Rect, buf: &mut ratatui::prelude::Buffer, state: &mut Self::State) {
         let title = Line::from("Almacen Password Manager".bold());
+        let item_value_title = Line::from("Enter secret here".bold());
         let instructions = Line::from(vec![
             "<s>: ".into(),
             "login ".blue().bold(),
             "<v>: ".into(),
             "get vaults ".blue().bold(),
-            "<u>: ".into(),
-            "vault list ".blue().bold(),
+            "<c>: ".into(),
+            "create vault ".blue().bold(),
             "<i>: ".into(),
-            "get items".blue().bold(),
+            "get items ".blue().bold(),
+            "<n>: ".into(),
+            "new item".blue().bold(),
         ]);
 
         let search_mode_instructions = Line::from(vec![
             "(Search Mode)".bold(),
         ]);
 
+        let create_mode_subtext = Line::from(vec![
+            "(Create Mode)".bold()
+        ]);
+
         let block = match self.program_mode {
             Command => Block::bordered().title(title.centered()).title_bottom(instructions.centered()).green().border_set(border::THICK),
-            Search =>  Block::bordered().title(title.centered()).title_bottom(search_mode_instructions.centered()).yellow().border_set(border::THICK)
+            Search =>  Block::bordered().title(title.centered()).title_bottom(search_mode_instructions.centered()).yellow().border_set(border::THICK),
+            CreateVault | CreateItem => Block::bordered().title(item_value_title.centered()).title_bottom(create_mode_subtext.centered()).cyan().border_set(border::THICK)
         };
 
-        let welcome_text = Text::from(vec![Line::from(vec![
-            self.status_text.clone().into(),
-        ])]);
+        let top_bar_text = match self.program_mode {
+            CreateItem => {
+                Text::from(vec![
+                    Line::from(vec![self.item_name.clone().into()]),
+                ])
+            }
+            _ => {
+                Text::from(vec![Line::from(vec![self.status_text.clone().into()])])
+            }
+        };
 
         let vaults: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
         let items: Vec<String> = self.item_info.clone().into_iter().map(|i| format!("{} {}", i.name, i.id)).collect();
 
-        let chunks = Layout::vertical([
-            Constraint::Length(3),
-            Constraint::Min(0),
-        ]).split(area);
+        let chunks = match self.program_mode {
+            CreateItem => {
+                Layout::vertical([
+                    Constraint::Length(3),
+                    Constraint::Length(3),
+                    Constraint::Min(0),
+                ]).split(area)
+            },
+            _ => {
+                Layout::vertical([
+                    Constraint::Length(3),
+                    Constraint::Min(0),
+                ]).split(area)
+            }  
+        };
 
-        Paragraph::new(welcome_text)
-            .block(block)
+        Paragraph::new(top_bar_text)
+            .block(block.clone())
             .render(chunks[0], buf);
 
 
-        match self.selected_menu {
-            SelectedMenu::Vaults => {
+        match self.program_mode {
+            CreateItem => {
+                let secondary_bar = Text::from(vec![
+                    Line::from(vec![self.item_value.clone().into()])
+                ]);
+                Paragraph::new(secondary_bar)
+                    .block(block)
+                    .render(chunks[1], buf);
                 StatefulWidget::render(
                     List::new(vaults)
                         .block(Block::bordered())
                         .highlight_style(Style::new().bold())
                         .highlight_symbol(">> "),
-                    chunks[1],
+                    chunks[2],
                     buf,
                     state,
                 );
             },
-            SelectedMenu::Items => {
-                StatefulWidget::render(
-            List::new(items).block(Block::bordered()).highlight_style(Style::new().bold()).highlight_symbol(">> "), chunks[1], buf, state);
-            },
+            _ => {
+                match self.selected_menu {
+                    SelectedMenu::Vaults => {
+                        StatefulWidget::render(
+                            List::new(vaults)
+                                .block(Block::bordered())
+                                .highlight_style(Style::new().bold())
+                                .highlight_symbol(">> "),
+                            chunks[1],
+                            buf,
+                            state,
+                        );
+                    },
+                    SelectedMenu::Items => {
+                        StatefulWidget::render(
+                    List::new(items).block(Block::bordered()).highlight_style(Style::new().bold()).highlight_symbol(">> "), chunks[1], buf, state);
+                    },
+                }
+            }
         }
+        
 
     }
 }
 
 impl TuiModule {
 
-    pub async fn run(&mut self, terminal: &mut DefaultTerminal, app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    pub async fn run(&mut self, terminal: &mut DefaultTerminal, app: &mut AppConfig, apiclient: &mut ApiClient, clipboard_handler: &mut ClipboardHandler) -> anyhow::Result<()> {
         while !self.exit {
             terminal.draw(|frame| self.draw(frame))?;
-            self.handle_events(app, apiclient).await?;
+            self.handle_events(app, apiclient, clipboard_handler).await?;
         }
         Ok(())
     }
@@ -109,12 +171,14 @@ impl TuiModule {
         frame.render_stateful_widget(&*self, frame.area(), &mut self.list_state.clone());
     }
 
-    async fn handle_events(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+    async fn handle_events(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient, clipboard_handler: &mut ClipboardHandler) -> anyhow::Result<()> {
         match event::read()? {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
                 match self.program_mode {
-                    Command => self.handle_command_events(key_event, app, apiclient).await,
-                    Search => self.handle_search_events(key_event, app, apiclient).await,
+                    Command => self.handle_command_events(key_event, app, apiclient, clipboard_handler).await,
+                    Search => self.handle_search_events(key_event, app, apiclient, clipboard_handler).await,
+                    CreateVault => self.handle_create_vault_events(key_event, app, apiclient).await,
+                    CreateItem => self.handle_create_item_events(key_event, app, apiclient).await,
                 }
                 
             },
@@ -123,7 +187,48 @@ impl TuiModule {
         Ok(())
     }
 
-    async fn handle_search_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
+    async fn handle_create_item_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
+        match key_event.code {
+            KeyCode::Char(anychar) => {
+                self.append_item_input(anychar);
+            },
+            KeyCode::Up => self.move_up(),
+            KeyCode::Down => self.move_down(),
+            KeyCode::Backspace => self.backspace_item_input(),
+            KeyCode::Tab => self.toggle_selected_input(),
+            KeyCode::Esc => self.set_program_mode(Command),
+            KeyCode::Enter => {
+                let _ = get_vaults(app, apiclient).await;
+                let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
+                let vault_id = match self.vault_info.get(selected_vault_index) {
+                    Some(v) => v.vault_id,
+                    None => Uuid::new_v4(),
+                };
+
+                create_vault_item(app, &vault_id, &self.item_name, &self.item_value, apiclient).await.unwrap();
+                self.set_program_mode(Command);
+            },
+            _ => {}
+        }
+    }
+
+    async fn handle_create_vault_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
+        match key_event.code {
+            KeyCode::Char(anychar) => {
+                self.append_status_text(anychar);
+            },
+            KeyCode::Backspace => self.backspace_status_text(),
+            KeyCode::Enter => {
+                let _ = create_vault(app, &self.status_text, apiclient).await;
+                self.set_program_mode(Command);
+                self.status_text.clear();
+            },
+            KeyCode::Esc => self.set_program_mode(Command),
+            _ => {}
+        }
+    }
+
+    async fn handle_search_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient, clipboard_handler: &mut ClipboardHandler) {
         match key_event.code {
             KeyCode::Char(anychar) => {
                 self.append_status_text(anychar);
@@ -195,9 +300,13 @@ impl TuiModule {
                         }
                     },
                     SelectedMenu::Items => {
-                        self.status_text = match self.item_info.get(self.list_state.selected().unwrap()) {
-                            Some(i) => i.content.clone(),
-                            None => String::from(""),
+                        println!("{:?}", self.item_info);
+                        let _ = match self.item_info.get(self.list_state.selected().unwrap()) {
+                            Some(i) => clipboard_handler.copy_to_clipboard(&i.content.clone()),
+                            None => {
+                                self.status_text = "Failed to copy to clipboard".to_string();
+                                Ok(())
+                            },
                         };
                     },
                 }
@@ -208,7 +317,7 @@ impl TuiModule {
         }
     }
 
-    async fn handle_command_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient) {
+    async fn handle_command_events(&mut self, key_event: KeyEvent, app: &mut AppConfig, apiclient: &mut ApiClient, clipboard_handler: &mut ClipboardHandler) {
         let _ = apiclient;
         match key_event.code {
             KeyCode::Char('q') => self.exit(),
@@ -232,6 +341,7 @@ impl TuiModule {
                         for v in &app.client_state.vaults {
                             vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
                         }
+                        self.set_selected_menu(SelectedMenu::Vaults)
                     },
                     Err(e) => println!("{}", e)
                 }
@@ -242,7 +352,25 @@ impl TuiModule {
             KeyCode::Char('k') => self.move_up(),
             KeyCode::Char('j') => self.move_down(),
             KeyCode::Char('i') => self.set_selected_menu(SelectedMenu::Items),
-            KeyCode::Char('u') => self.set_selected_menu(SelectedMenu::Vaults),
+            KeyCode::Char('n') => { 
+                self.set_program_mode(CreateItem);
+                let mut vaults: Vec<Vault> = vec![];
+                self.vault_info.clear();
+                match get_vaults(app, apiclient).await {
+                    Ok(_vaults) => {
+                        for v in &app.client_state.vaults {
+                            vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
+                        }
+                        self.set_selected_menu(SelectedMenu::Vaults)
+                    },
+                    Err(e) => println!("{}", e)
+                }
+                self.vault_info.append(&mut vaults); 
+            },
+            KeyCode::Char('c') => {
+                self.set_program_mode(CreateVault);
+                self.status_text.clear();
+            },
             KeyCode::Char('/') => {
                 self.set_program_mode(Search);
                 self.status_text.clear();
@@ -273,6 +401,7 @@ impl TuiModule {
 
                                                 }
                                                 self.set_selected_menu(SelectedMenu::Items);
+                                                self.list_state.select(Some(0));
                                             },
                                             Err(e) => println!("{}", e)
                                         }
@@ -284,7 +413,15 @@ impl TuiModule {
                         }
                     },
                     SelectedMenu::Items => {
-                        self.status_text = self.item_info.get(self.list_state.selected().unwrap()).unwrap().content.clone();
+                        let selected_item = match self.list_state.selected() {
+                            Some(idx) => idx,
+                            None => 0,
+                        };
+                        let _ = match self.item_info.get(selected_item) {
+                            Some(i) => clipboard_handler.copy_to_clipboard(&i.content.clone()).unwrap(),
+                            None => println!("{:?}, {}", self.item_info, selected_item),
+                        };
+                        
                     },
                 }
                 
@@ -348,6 +485,31 @@ impl TuiModule {
 
     fn backspace_status_text(&mut self) {
         self.status_text.pop();
+    }
+
+    fn append_item_input(&mut self, ch: char) {
+        match self.selected_item_input {
+            SelectedItemInput::ItemName => self.item_name.push(ch),
+            SelectedItemInput::ItemValue => self.item_value.push(ch),
+        }
+    }
+
+    fn backspace_item_input(&mut self) {
+        match self.selected_item_input {
+            SelectedItemInput::ItemName => {
+                self.item_name.pop();
+            },
+            SelectedItemInput::ItemValue => {
+                self.item_value.pop();
+            },
+        }
+    }
+
+    fn toggle_selected_input(&mut self) {
+        match self.selected_item_input {
+            SelectedItemInput::ItemName => self.selected_item_input = SelectedItemInput::ItemValue,
+            SelectedItemInput::ItemValue => self.selected_item_input = SelectedItemInput::ItemName,
+        }
     }
 
     async fn refresh_vault_list(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient) {

@@ -155,7 +155,7 @@ async fn main() {
         },
         Actions::Tui => {
             let mut terminal = ratatui::init();
-            TuiModule::default().run(&mut terminal, &mut app, &mut apiclient).await.unwrap();
+            TuiModule::default().run(&mut terminal, &mut app, &mut apiclient, &mut clipboard_handler).await.unwrap();
             
         }
     }
