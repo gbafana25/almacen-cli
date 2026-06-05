@@ -14,7 +14,8 @@ pub struct TuiModule {
     pub exit: bool,
     pub status_text: String,
     pub item_name: String,
-    pub item_value: String,
+    pub item_value: String, // receives masked input
+    pub item_secret: String, // stores actual string
     pub vault_info: Vec<Vault>,
     pub item_info: Vec<DecryptedVaultItem>,
     pub list_state: ListState,
@@ -51,7 +52,8 @@ impl StatefulWidget for &TuiModule {
 
     fn render(self, area: ratatui::prelude::Rect, buf: &mut ratatui::prelude::Buffer, state: &mut Self::State) {
         let title = Line::from("Almacen Password Manager".bold());
-        let item_value_title = Line::from("Enter secret here".bold());
+        let item_name_label = Line::from("Item Name".bold());
+        let item_value_label = Line::from("Item Value".bold());
         let instructions = Line::from(vec![
             "<s>: ".into(),
             "login ".blue().bold(),
@@ -59,8 +61,6 @@ impl StatefulWidget for &TuiModule {
             "get vaults ".blue().bold(),
             "<c>: ".into(),
             "create vault ".blue().bold(),
-            "<i>: ".into(),
-            "get items ".blue().bold(),
             "<n>: ".into(),
             "new item".blue().bold(),
         ]);
@@ -69,59 +69,83 @@ impl StatefulWidget for &TuiModule {
             "(Search Mode)".bold(),
         ]);
 
-        let create_mode_subtext = Line::from(vec![
-            "(Create Mode)".bold()
+        let create_vault_mode_instructions = Line::from(vec![
+            "(Enter Vault Name)".bold(),
         ]);
 
-        let block = match self.program_mode {
-            Command => Block::bordered().title(title.centered()).title_bottom(instructions.centered()).green().border_set(border::THICK),
-            Search =>  Block::bordered().title(title.centered()).title_bottom(search_mode_instructions.centered()).yellow().border_set(border::THICK),
-            CreateVault | CreateItem => Block::bordered().title(item_value_title.centered()).title_bottom(create_mode_subtext.centered()).cyan().border_set(border::THICK)
-        };
+        let copy_instructions = Line::from(vec![
+            "<d>: ".into(),
+            "copy secret name ".green().bold(),
+            "<f>: ".into(),
+            "copy secret value ".green().bold(),
+        ]);
 
-        let top_bar_text = match self.program_mode {
-            CreateItem => {
-                Text::from(vec![
-                    Line::from(vec![self.item_name.clone().into()]),
-                ])
-            }
+        let block = match self.selected_menu {
+            SelectedMenu::Items => Block::bordered().title(title.centered()).title_bottom(copy_instructions.centered()).border_set(border::THICK),
             _ => {
+                match self.program_mode {
+                    Command => Block::bordered().title(title.centered()).title_bottom(instructions.centered()).green().border_set(border::THICK),
+                    Search =>  Block::bordered().title(title.centered()).title_bottom(search_mode_instructions.centered()).yellow().border_set(border::THICK),
+                    CreateVault => Block::bordered().title(title.centered()).title_bottom(create_vault_mode_instructions.centered()).border_set(border::THICK),
+                    CreateItem => Block::bordered()
+                }
+            }  
+        }; 
+
+        let top_bar_text = if let ProgramMode::CreateItem = self.program_mode {
+            Text::from(vec![
+                Line::from(vec![self.item_name.clone().into()]),
+            ])
+            } else {
                 Text::from(vec![Line::from(vec![self.status_text.clone().into()])])
-            }
-        };
+            };
 
         let vaults: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
         let items: Vec<String> = self.item_info.clone().into_iter().map(|i| format!("{} {}", i.name, i.id)).collect();
 
-        let chunks = match self.program_mode {
-            CreateItem => {
+        let chunks = if let ProgramMode::CreateItem = self.program_mode {
+            Layout::vertical([
+                Constraint::Length(3),
+                Constraint::Length(3),
+                Constraint::Min(0),
+            ]).split(area)
+            } else {
                 Layout::vertical([
-                    Constraint::Length(3),
                     Constraint::Length(3),
                     Constraint::Min(0),
                 ]).split(area)
-            },
-            _ => {
-                Layout::vertical([
-                    Constraint::Length(3),
-                    Constraint::Min(0),
-                ]).split(area)
-            }  
         };
 
-        Paragraph::new(top_bar_text)
-            .block(block.clone())
-            .render(chunks[0], buf);
+        match self.selected_item_input {
+            SelectedItemInput::ItemName => {
+                if let ProgramMode::CreateItem = self.program_mode {
+                    Paragraph::new(top_bar_text.bold()).block(block.clone().title(item_name_label).cyan().border_set(border::THICK)).render(chunks[0], buf);
+                } else {
+                    Paragraph::new(top_bar_text.bold()).block(block.clone()).render(chunks[0], buf);
+                }
+                
+            },
+            SelectedItemInput::ItemValue => Paragraph::new(top_bar_text).block(block.clone()).render(chunks[0], buf),
+        }
 
-
-        match self.program_mode {
-            CreateItem => {
-                let secondary_bar = Text::from(vec![
-                    Line::from(vec![self.item_value.clone().into()])
-                ]);
-                Paragraph::new(secondary_bar)
-                    .block(block)
-                    .render(chunks[1], buf);
+            if let ProgramMode::CreateItem = self.program_mode {
+                match self.selected_item_input {
+                    SelectedItemInput::ItemName => {
+                        let secondary_bar = Text::from(vec![Line::from(vec![self.item_value.clone().into()])]);
+                        Paragraph::new(secondary_bar)
+                            .block(block)
+                            .render(chunks[1], buf);
+                    
+                    },
+                    SelectedItemInput::ItemValue => {
+                        let secondary_bar = Text::from(vec![Line::from(vec![self.item_value.clone().bold()])]);
+                        Paragraph::new(secondary_bar)
+                            .block(block.title(item_value_label).cyan().border_set(border::THICK))
+                            .render(chunks[1], buf);
+                    
+                    },
+                };
+                
                 StatefulWidget::render(
                     List::new(vaults)
                         .block(Block::bordered())
@@ -131,8 +155,7 @@ impl StatefulWidget for &TuiModule {
                     buf,
                     state,
                 );
-            },
-            _ => {
+            } else {
                 match self.selected_menu {
                     SelectedMenu::Vaults => {
                         StatefulWidget::render(
@@ -151,7 +174,6 @@ impl StatefulWidget for &TuiModule {
                     },
                 }
             }
-        }
         
 
     }
@@ -205,7 +227,7 @@ impl TuiModule {
                     None => Uuid::new_v4(),
                 };
 
-                create_vault_item(app, &vault_id, &self.item_name, &self.item_value, apiclient).await.unwrap();
+                create_vault_item(app, &vault_id, &self.item_name, &self.item_secret, apiclient).await.unwrap();
                 self.set_program_mode(Command);
             },
             _ => {}
@@ -321,6 +343,28 @@ impl TuiModule {
         let _ = apiclient;
         match key_event.code {
             KeyCode::Char('q') => self.exit(),
+            KeyCode::Char('d') => {
+                if let SelectedMenu::Items = self.selected_menu {
+                    let selected_item = match self.list_state.selected() {
+                            Some(idx) => idx,
+                            None => 0,
+                        };
+                        let _ = match self.item_info.get(selected_item) {
+                            Some(i) => clipboard_handler.copy_to_clipboard(&i.name).unwrap(),
+                            None => println!("{:?}, {}", self.item_info, selected_item),
+                        };
+                }
+            },
+            KeyCode::Char('f') => {
+                let selected_item = match self.list_state.selected() {
+                    Some(idx) => idx,
+                    None => 0,
+                };
+                let _ = match self.item_info.get(selected_item) {
+                    Some(i) => clipboard_handler.copy_to_clipboard(&i.content).unwrap(),
+                    None => println!("{:?}, {}", self.item_info, selected_item),
+                };
+            }
             KeyCode::Char('s') => {
                 app.get_password().unwrap();
                 let password = app.client_state.auth_state.password.to_string();
@@ -341,7 +385,8 @@ impl TuiModule {
                         for v in &app.client_state.vaults {
                             vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
                         }
-                        self.set_selected_menu(SelectedMenu::Vaults)
+                        self.set_selected_menu(SelectedMenu::Vaults);
+                        self.list_state.select(Some(0));
                     },
                     Err(e) => println!("{}", e)
                 }
@@ -351,9 +396,11 @@ impl TuiModule {
             KeyCode::Down => self.move_down(),
             KeyCode::Char('k') => self.move_up(),
             KeyCode::Char('j') => self.move_down(),
-            KeyCode::Char('i') => self.set_selected_menu(SelectedMenu::Items),
             KeyCode::Char('n') => { 
                 self.set_program_mode(CreateItem);
+                self.item_name.clear();
+                self.item_value.clear();
+                self.item_secret.clear();
                 let mut vaults: Vec<Vault> = vec![];
                 self.vault_info.clear();
                 match get_vaults(app, apiclient).await {
@@ -375,7 +422,11 @@ impl TuiModule {
                 self.set_program_mode(Search);
                 self.status_text.clear();
             },
-            KeyCode::Esc => self.set_program_mode(Command),
+            KeyCode::Esc => {
+                self.set_program_mode(Command);
+                self.set_selected_menu(SelectedMenu::Vaults);
+                self.status_text.clear();
+            },
             KeyCode::Enter => {
                 // get vault items or copy item
                 match self.selected_menu {
@@ -490,7 +541,10 @@ impl TuiModule {
     fn append_item_input(&mut self, ch: char) {
         match self.selected_item_input {
             SelectedItemInput::ItemName => self.item_name.push(ch),
-            SelectedItemInput::ItemValue => self.item_value.push(ch),
+            SelectedItemInput::ItemValue => {
+                self.item_value.push('*');
+                self.item_secret.push(ch);
+            },
         }
     }
 
@@ -501,6 +555,7 @@ impl TuiModule {
             },
             SelectedItemInput::ItemValue => {
                 self.item_value.pop();
+                self.item_secret.pop();
             },
         }
     }
