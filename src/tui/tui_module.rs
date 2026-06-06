@@ -5,7 +5,7 @@ use ratatui::{
 };
 use uuid::Uuid;
 use crate::clipboard::clipboard_handler::ClipboardHandler;
-use crate::core::core_utilities::{DecryptedVaultItem, create_vault, create_vault_item, get_vault, get_vault_items};
+use crate::core::core_utilities::{DecryptedVaultItem, create_vault, create_vault_item, get_vault_items};
 use crate::tui::tui_module::ProgramMode::{CreateItem, CreateVault};
 use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
 
@@ -80,17 +80,16 @@ impl StatefulWidget for &TuiModule {
             "copy secret value ".green().bold(),
         ]);
 
-        let block = match self.selected_menu {
-            SelectedMenu::Items => Block::bordered().title(title.centered()).title_bottom(copy_instructions.centered()).border_set(border::THICK),
-            _ => {
+        let block = if let SelectedMenu::Items = self.selected_menu {
+            Block::bordered().title(title.centered()).title_bottom(copy_instructions.centered()).border_set(border::THICK)
+            } else {
                 match self.program_mode {
                     Command => Block::bordered().title(title.centered()).title_bottom(instructions.centered()).green().border_set(border::THICK),
                     Search =>  Block::bordered().title(title.centered()).title_bottom(search_mode_instructions.centered()).yellow().border_set(border::THICK),
                     CreateVault => Block::bordered().title(title.centered()).title_bottom(create_vault_mode_instructions.centered()).border_set(border::THICK),
                     CreateItem => Block::bordered()
                 }
-            }  
-        }; 
+            }; 
 
         let top_bar_text = if let ProgramMode::CreateItem = self.program_mode {
             Text::from(vec![
@@ -221,11 +220,7 @@ impl TuiModule {
             KeyCode::Esc => self.set_program_mode(Command),
             KeyCode::Enter => {
                 let _ = get_vaults(app, apiclient).await;
-                let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
-                let vault_id = match self.vault_info.get(selected_vault_index) {
-                    Some(v) => v.vault_id,
-                    None => Uuid::new_v4(),
-                };
+                let vault_id = self.get_vault_id();
 
                 create_vault_item(app, &vault_id, &self.item_name, &self.item_secret, apiclient).await.unwrap();
                 self.set_program_mode(Command);
@@ -258,7 +253,7 @@ impl TuiModule {
                     SelectedMenu::Vaults => {
                         self.refresh_vault_list(app, apiclient).await;
                         self.vault_info.retain(|v| v.vault_name.contains(&self.status_text));
-                        //self.list_state.select(Some(0));
+                        self.list_state.select(Some(0));
                     },
                     SelectedMenu::Items => {
                         if self.item_info.len() == 0 || self.status_text.len() == 0 { self.refresh_item_list(app, apiclient).await; }
@@ -274,7 +269,7 @@ impl TuiModule {
                         if self.status_text.len() > 0 { self.vault_info.retain(|v| v.vault_name.contains(&self.status_text)); }
                     },
                     SelectedMenu::Items => {
-                        if self.item_info.len() == 0 || self.status_text.len() == 0 { self.refresh_item_list(app, apiclient).await; }
+                        if self.status_text.len() == 0 { self.refresh_item_list(app, apiclient).await; }
                         if self.status_text.len() > 0 { self.item_info.retain(|i| i.name.contains(&self.status_text)); }
                     }
                 }
@@ -292,37 +287,9 @@ impl TuiModule {
                     SelectedMenu::Vaults => {
                         self.status_text.clear();
                         self.item_info.clear();
-                        let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
-                        let vault_name = match self.vault_info.get(selected_vault_index) {
-                            Some(v) => v.vault_name.clone(),
-                            None => String::from("Error getting vault"),
-                        };
-                        let _ = app.get_vault(&vault_name);
-                        match app.client_state.vaults.get(&vault_name) {
-                            Some(vault) => {
-                                let vault_id = vault.vault_id;
-                                match get_vault(app, &vault_id, apiclient).await {
-                                    Ok(_) => {
-                                        match get_vault_items(app, &vault_id, apiclient).await {
-                                            Ok(items) => {
-                                                for i in items {
-                                                    self.item_info.push(i);
-                                                    //println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
-
-                                                }
-                                                self.set_selected_menu(SelectedMenu::Items);
-                                            },
-                                            Err(e) => println!("{}", e)
-                                        }
-                                    },
-                                    Err(_e) => println!("Unable to retrieve vault1"),
-                                }
-                            },
-                            None => println!("Unable to retrieve vault from local storage"),
-                        }
+                        self.refresh_item_list(app, apiclient).await;
                     },
                     SelectedMenu::Items => {
-                        println!("{:?}", self.item_info);
                         let _ = match self.item_info.get(self.list_state.selected().unwrap()) {
                             Some(i) => clipboard_handler.copy_to_clipboard(&i.content.clone()),
                             None => {
@@ -351,7 +318,7 @@ impl TuiModule {
                         };
                         let _ = match self.item_info.get(selected_item) {
                             Some(i) => clipboard_handler.copy_to_clipboard(&i.name).unwrap(),
-                            None => println!("{:?}, {}", self.item_info, selected_item),
+                            None => println!("d: {:?}, {}", self.item_info, selected_item),
                         };
                 }
             },
@@ -362,7 +329,7 @@ impl TuiModule {
                 };
                 let _ = match self.item_info.get(selected_item) {
                     Some(i) => clipboard_handler.copy_to_clipboard(&i.content).unwrap(),
-                    None => println!("{:?}, {}", self.item_info, selected_item),
+                    None => println!("f: {:?}, {}", self.item_info, selected_item),
                 };
             }
             KeyCode::Char('s') => {
@@ -378,19 +345,7 @@ impl TuiModule {
                 
             },
             KeyCode::Char('v') => {
-                let mut vaults: Vec<Vault> = vec![];
-                self.vault_info.clear();
-                match get_vaults(app, apiclient).await {
-                    Ok(_vaults) => {
-                        for v in &app.client_state.vaults {
-                            vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
-                        }
-                        self.set_selected_menu(SelectedMenu::Vaults);
-                        self.list_state.select(Some(0));
-                    },
-                    Err(e) => println!("{}", e)
-                }
-                self.vault_info.append(&mut vaults);
+                self.refresh_vault_list(app, apiclient).await;
             },
             KeyCode::Up => self.move_up(),
             KeyCode::Down => self.move_down(),
@@ -401,18 +356,7 @@ impl TuiModule {
                 self.item_name.clear();
                 self.item_value.clear();
                 self.item_secret.clear();
-                let mut vaults: Vec<Vault> = vec![];
-                self.vault_info.clear();
-                match get_vaults(app, apiclient).await {
-                    Ok(_vaults) => {
-                        for v in &app.client_state.vaults {
-                            vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] })
-                        }
-                        self.set_selected_menu(SelectedMenu::Vaults)
-                    },
-                    Err(e) => println!("{}", e)
-                }
-                self.vault_info.append(&mut vaults); 
+                self.refresh_vault_list(app, apiclient).await;
             },
             KeyCode::Char('c') => {
                 self.set_program_mode(CreateVault);
@@ -432,36 +376,7 @@ impl TuiModule {
                 match self.selected_menu {
                     SelectedMenu::Vaults => {
                         self.status_text.clear();
-                        self.item_info.clear();
-                        let selected_vault_index = match self.list_state.selected() { Some(i) => i, None => 0, };
-                        let vault_name = match self.vault_info.get(selected_vault_index) {
-                            Some(v) => v.vault_name.clone(),
-                            None => String::from("Error getting vault"),
-                        };
-                        let _ = app.get_vault(&vault_name);
-                        match app.client_state.vaults.get(&vault_name) {
-                            Some(vault) => {
-                                let vault_id = vault.vault_id;
-                                match get_vault(app, &vault_id, apiclient).await {
-                                    Ok(_) => {
-                                        match get_vault_items(app, &vault_id, apiclient).await {
-                                            Ok(items) => {
-                                                for i in items {
-                                                    self.item_info.push(i);
-                                                    //println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
-
-                                                }
-                                                self.set_selected_menu(SelectedMenu::Items);
-                                                self.list_state.select(Some(0));
-                                            },
-                                            Err(e) => println!("{}", e)
-                                        }
-                                    },
-                                    Err(_e) => println!("Unable to retrieve vault1"),
-                                }
-                            },
-                            None => println!("Unable to retrieve vault from local storage"),
-                        }
+                        self.refresh_item_list(app, apiclient).await;
                     },
                     SelectedMenu::Items => {
                         let selected_item = match self.list_state.selected() {
@@ -470,7 +385,7 @@ impl TuiModule {
                         };
                         let _ = match self.item_info.get(selected_item) {
                             Some(i) => clipboard_handler.copy_to_clipboard(&i.content.clone()).unwrap(),
-                            None => println!("{:?}, {}", self.item_info, selected_item),
+                            None => println!("enter: {:?}, {}", self.item_info, selected_item),
                         };
                         
                     },
@@ -567,9 +482,23 @@ impl TuiModule {
         }
     }
 
+    fn get_vault_id(&self) -> Uuid {
+        let selected_vault_index = self.list_state.selected().unwrap();
+        match self.vault_info.get(selected_vault_index) {
+            Some(v) => v.vault_id.clone(),
+            None => Uuid::new_v4(),
+        }
+    }
+
     async fn refresh_vault_list(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient) {
         let mut vaults: Vec<Vault> = vec![];
-        let stored_selected = self.vault_info.get(self.list_state.selected().unwrap()).unwrap();
+        let selected_index = match self.list_state.selected() { Some(i) => i, None => 0 };
+        let stored_selected = match self.vault_info.get(selected_index) {
+            Some(v) => v,
+            None => {
+                &Vault { vault_name: "not found".to_string(), vault_id: Uuid::new_v4(), vault_key: vec![] }
+            }
+        };
         match get_vaults(app, apiclient).await {
             Ok(_vaults) => {
                 for (index, v) in app.client_state.vaults.iter().enumerate() {
@@ -588,11 +517,7 @@ impl TuiModule {
     async fn refresh_item_list(&mut self, app: &mut AppConfig, apiclient: &mut ApiClient) {
         let mut items: Vec<DecryptedVaultItem> = vec![];
         self.item_info.clear();
-        let selected_vault_index = self.list_state.selected().unwrap();
-        let vault_id = match self.vault_info.get(selected_vault_index) {
-            Some(v) => v.vault_id.clone(),
-            None => Uuid::new_v4(),
-        };
+        let vault_id = self.get_vault_id();
         match get_vault_items(app, &vault_id, apiclient).await {
             Ok(_items) => {
                 self.item_info.clear();
@@ -603,5 +528,7 @@ impl TuiModule {
             Err(e) => println!("{}", e)
         }
         self.item_info.append(&mut items);
+        self.set_selected_menu(SelectedMenu::Items);
+        self.list_state.select(Some(0));
     }
 }
