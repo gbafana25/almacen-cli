@@ -262,10 +262,10 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn get_remote_config(&mut self) -> anyhow::Result<()> {
+    pub fn get_remote_configs(&mut self) -> anyhow::Result<()> {
         let config_vector: Vec<RemoteConfig> = serde_json::from_str(&self.read_value("remote_configs")?)?;
         for c in config_vector {
-            self.client_state.remote_configs.insert(c.base_url, c.jwt);
+            self.client_state.remote_configs.insert(c.name, c.base_url);
         }
         Ok(())
     }

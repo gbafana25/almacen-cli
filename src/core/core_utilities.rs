@@ -11,15 +11,22 @@ pub struct DecryptedVaultItem {
     pub content: String,
 }
 
-pub fn add_remote_config(app: &mut AppConfig, config: RemoteConfig) {
-    match app.set_remote_config(config) {
-        Ok(_) => {},
-        Err(e) => println!("Error saving remote config {}", e),
+pub fn add_remote_config(app: &mut AppConfig, config: RemoteConfig) -> anyhow::Result<()> {
+    match app.set_remote_config(config.clone()) {
+        Ok(_) => {
+            app.client_state.remote_configs.insert(config.name, config.base_url);
+            Ok(())
+        },
+        Err(e) => Err(e.into()),
     }
-    // TODO: set config in api client
 }
 
-// TODO getter to list all remotes 
+pub fn get_all_remotes(app: &mut AppConfig) -> anyhow::Result<()> {
+    match app.get_remote_configs() {
+        Ok(_) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
 
 pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) {
     let salt = Arc::new(generate_salt());

@@ -1,6 +1,6 @@
 use std::{io::{self, Read}};
 
-use crate::{api::api_client, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{create_device, create_vault, create_vault_item, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig, tui::tui_module::{TuiModule}};
+use crate::{api::api_client::{self, RemoteConfig}, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig, tui::tui_module::TuiModule};
 use crate::encryption::encryption_helpers::generate_password;
 use clap::{Parser, Subcommand};
 
@@ -30,6 +30,9 @@ enum Actions {
     GetItem { item_name: String, vault_name: String },
     CreateItem { secret_name: String, vault_name: String, #[arg(conflicts_with = "generate")] secret_content: Option<String>, #[arg(long)] generate: bool },
     UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: Option<String> },
+    AddRemote { remote_name: String, url: String, port: Option<String> },
+    GetRemotes,
+    SwitchRemote { remote_name: String },
     Tui,
 }
 
@@ -48,8 +51,14 @@ async fn main() {
     let _ = app.get_account_key();
     let _ = app.get_password();
     
-    let mut apiclient = api_client::ApiClient::new("localhost".to_string(), "8000".to_string(), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
-    
+    /* 
+    match add_remote_config(&mut app, RemoteConfig { name: String::from("local"), base_url: String::from("http://localhost:8000"), jwt: String::from("") }) {
+        Ok(_) => {},
+        Err(e) => println!("{}", e)
+    }
+    */
+    let mut apiclient = api_client::ApiClient::new("localhost".to_string(), "8000".to_string(), String::from("local"), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
+
     match &args.action {
         Actions::Signup { username, password } => {
             signup(&mut app, username, &password, &mut apiclient).await;
@@ -152,6 +161,36 @@ async fn main() {
                 },
             }
             
+        },
+        Actions::AddRemote { remote_name, url, port } => {
+            let full_conn_str = format!("http://{}:{}", url, port.clone().unwrap_or("8000".to_string()));
+            match add_remote_config(&mut app, RemoteConfig { name: remote_name.to_string(), base_url: full_conn_str, jwt: String::from("") }) {
+                Ok(_) => {},
+                Err(e) => println!("{}", e)
+            }
+        },
+        Actions::GetRemotes => {
+            match get_all_remotes(&mut app) {
+                Ok(_) => {
+                    for r in app.client_state.remote_configs {
+                        if r.0 == apiclient.remote_config.name {
+                            println!("Current => {}: {}", r.0, r.1);
+                        } else {
+                            println!("{}: {}", r.0, r.1);
+                        }
+                        
+                    }
+                },
+                Err(e) => println!("{}", e)
+            }
+        },
+        Actions::SwitchRemote { remote_name } => {
+            let _ = app.get_remote_configs();
+            let config = app.client_state.remote_configs.get(remote_name).unwrap();
+            match apiclient.set_current_remote(RemoteConfig { name: remote_name.to_string(), base_url: config.to_string(), jwt: String::from("") }, app.client_state.auth_state.device_id, &app.client_state.auth_state.password).await {
+                Ok(_) => {},
+                Err(e) => println!("{}", e)
+            }
         },
         Actions::Tui => {
             let mut terminal = ratatui::init();
