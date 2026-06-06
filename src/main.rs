@@ -48,7 +48,7 @@ async fn main() {
     let _ = app.get_account_key();
     let _ = app.get_password();
     
-    let mut apiclient = api_client::ApiClient::new("http://localhost:8000".to_string(), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
+    let mut apiclient = api_client::ApiClient::new("localhost".to_string(), "8000".to_string(), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
     
     match &args.action {
         Actions::Signup { username, password } => {

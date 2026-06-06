@@ -1,29 +1,43 @@
 use std::{time::Duration};
 
 use reqwest::{Client, header::AUTHORIZATION};
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest, VaultItemResponse}};
 
+#[derive(Serialize, Deserialize)]
+pub struct RemoteConfig {
+    pub base_url: String,
+    pub jwt: String,
+}
+
+impl From<(String, String)> for RemoteConfig {
+    fn from(value: (String, String)) -> Self {
+        Self { base_url: value.0, jwt: value.1 }
+    }
+}
+
 pub struct ApiClient {
     client: Client,
-    base_url: String,
-    jwt: String,
+    remote_config: RemoteConfig // always stores the current remote session, other active sessions are stored in redb
 }
 
 impl ApiClient {
-    pub fn new(base_url: String, jwt: Option<String>) -> Result<Self, reqwest::Error> {
+    pub fn new(base_url: String, port: String, jwt: Option<String>) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .timeout(Duration::from_secs(30))
             .pool_idle_timeout(Duration::from_secs(90))
             .pool_max_idle_per_host(10)
             .build()?;
 
-        Ok(Self { client, base_url, jwt: jwt.unwrap_or(String::from("")) })
+        let url = format!("http://{}:{}", base_url, port);
+
+        Ok(Self { client, remote_config: RemoteConfig { base_url: url, jwt: jwt.unwrap_or("no jwt".to_string()) } })
     }
 
     pub async fn login(&mut self, login_request: LoginRequest) -> Result<LoginResponse, reqwest::Error> {
-        let url = format!("{}/login", self.base_url);
+        let url = format!("{}/login", self.remote_config.base_url);
 
         let response = self.client
             .post(&url)
@@ -33,7 +47,7 @@ impl ApiClient {
 
         match response.json::<LoginResponse>().await {
             Ok(resp_body) => {
-                self.jwt = resp_body.jwt.clone();
+                self.remote_config.jwt = resp_body.jwt.clone();
                 Ok(resp_body)
             },
             Err(e) => Err(e),
@@ -41,7 +55,7 @@ impl ApiClient {
     }
 
     pub async fn signup(&self, signup_request: SignupRequest) -> Result<UserResponse, reqwest::Error> {
-        let url = format!("{}/signup", self.base_url);
+        let url = format!("{}/signup", self.remote_config.base_url);
 
         let response = self.client
             .post(&url)
@@ -53,11 +67,11 @@ impl ApiClient {
     }
 
     pub async fn create_device(&self, device_request: CreateDeviceRequest) -> Result<DeviceResponse, reqwest::Error> {
-        let url = format!("{}/create-device", self.base_url);
+        let url = format!("{}/create-device", self.remote_config.base_url);
 
         let response = self.client
             .post(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .json(&device_request)
             .send()
             .await?;
@@ -66,11 +80,11 @@ impl ApiClient {
     }
 
     pub async fn get_devices(&self) -> Result<Vec<DeviceResponse>, reqwest::Error> {
-        let url = format!("{}/devices", self.base_url);
+        let url = format!("{}/devices", self.remote_config.base_url);
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .send()
             .await?;
 
@@ -79,11 +93,11 @@ impl ApiClient {
     }
 
     pub async fn create_vault(&self, vault_request: CreateVaultRequest) -> Result<VaultResponse, reqwest::Error> {
-        let url = format!("{}/vaults", self.base_url);
+        let url = format!("{}/vaults", self.remote_config.base_url);
 
         let response = self.client
             .post(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .json(&vault_request)
             .send()
             .await?;
@@ -92,11 +106,11 @@ impl ApiClient {
     }
 
     pub async fn get_vaults(&self) -> Result<Vec<VaultResponse>, reqwest::Error> {
-        let url = format!("{}/vaults", self.base_url);
+        let url = format!("{}/vaults", self.remote_config.base_url);
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .send()
             .await?;
 
@@ -104,11 +118,11 @@ impl ApiClient {
     }
 
     pub async fn get_vault_by_id(&self, vault_id: &Uuid) -> Result<VaultResponse, reqwest::Error> {
-        let url = format!("{}/vaults/{}", self.base_url, vault_id);
+        let url = format!("{}/vaults/{}", self.remote_config.base_url, vault_id);
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .send()
             .await?;
 
@@ -116,11 +130,11 @@ impl ApiClient {
     }
 
     pub async fn update_vault(&self, vault_request: EditVaultRequest, vault_id: &Uuid) -> Result<VaultResponse, reqwest::Error> {
-        let url = format!("{}/vaults/{}", self.base_url, vault_id);
+        let url = format!("{}/vaults/{}", self.remote_config.base_url, vault_id);
 
         let response = self.client
             .put(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .json(&vault_request)
             .send()
             .await?;
@@ -129,11 +143,11 @@ impl ApiClient {
     }
 
     pub async fn create_item(&self, vault_item_request: CreateVaultItemRequest) -> Result<VaultItemResponse, reqwest::Error> {
-        let url = format!("{}/vault-items", self.base_url);
+        let url = format!("{}/vault-items", self.remote_config.base_url);
 
         let response = self.client
             .post(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .json(&vault_item_request)
             .send()
             .await?;
@@ -142,11 +156,11 @@ impl ApiClient {
     }
 
     pub async fn get_items(&self, vault_id: Uuid) -> Result<Vec<VaultItemResponse>, reqwest::Error> {
-        let url = format!("{}/vault-items/vault/{}", self.base_url, vault_id);
+        let url = format!("{}/vault-items/vault/{}", self.remote_config.base_url, vault_id);
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .send()
             .await?;
 
@@ -155,11 +169,11 @@ impl ApiClient {
     }
 
     pub async fn get_item_by_id(&self, vault_item_id: &Uuid) -> Result<VaultItemResponse, reqwest::Error> {
-        let url = format!("{}/vault-items/item/{}", self.base_url, vault_item_id);
+        let url = format!("{}/vault-items/item/{}", self.remote_config.base_url, vault_item_id);
 
         let response = self.client
             .get(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .send()
             .await?;
 
@@ -167,11 +181,11 @@ impl ApiClient {
     }
 
     pub async fn update_item(&self, vault_item_request: EditVaultItemRequest, vault_item_id: Uuid) -> Result<VaultItemResponse, reqwest::Error> {
-        let url = format!("{}/vault-items/{}", self.base_url, vault_item_id);
+        let url = format!("{}/vault-items/{}", self.remote_config.base_url, vault_item_id);
 
         let response = self.client
             .put(&url)
-            .header(AUTHORIZATION, &self.jwt)
+            .header(AUTHORIZATION, &self.remote_config.jwt)
             .json(&vault_item_request)
             .send()
             .await?;

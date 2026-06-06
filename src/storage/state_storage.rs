@@ -4,6 +4,8 @@ use redb::{Database, ReadableDatabase, TableDefinition};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::api::api_client::RemoteConfig;
+
 const TABLE: TableDefinition<&str, &str> = TableDefinition::new("app_data");
 const BYTETABLE: TableDefinition<&str, Vec<u8>> = TableDefinition::new("raw_app_data");
 
@@ -49,7 +51,7 @@ pub struct ClientState {
     pub vaults: HashMap<String, Vault>,
     pub vault_ids: Vec<Uuid>,
     pub item_ids: HashMap<String, Uuid>,
-    
+    pub remote_configs: HashMap<String, String>,
 }
 
 pub struct AppConfig {
@@ -73,7 +75,7 @@ impl AuthState {
 
 impl ClientState {
     pub fn new() -> anyhow::Result<Self> {
-        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new(), vault_ids: vec![], item_ids: HashMap::new() })
+        Ok(ClientState { auth_state: AuthState::new()?, vaults: HashMap::new(), vault_ids: vec![], item_ids: HashMap::new(), remote_configs: HashMap::new() })
     }
 }
 
@@ -244,6 +246,26 @@ impl AppConfig {
         let item_vector: Vec<ItemStore> = serde_json::from_str(&self.read_value("item_ids")?)?;
         for i in item_vector {
             self.client_state.item_ids.insert(i.item_name, i.item_id);
+        }
+        Ok(())
+    }
+
+    pub fn set_remote_config(&self, config: RemoteConfig) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            let mut config_vector: Vec<RemoteConfig> = self.client_state.remote_configs.clone().into_iter().map(Into::into).collect();
+            config_vector.push(config);
+            table.insert("remote_configs", serde_json::to_string(&config_vector)?.as_str())?;
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    pub fn get_remote_config(&mut self) -> anyhow::Result<()> {
+        let config_vector: Vec<RemoteConfig> = serde_json::from_str(&self.read_value("remote_configs")?)?;
+        for c in config_vector {
+            self.client_state.remote_configs.insert(c.base_url, c.jwt);
         }
         Ok(())
     }

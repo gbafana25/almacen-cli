@@ -2,7 +2,7 @@ use std::{sync::Arc};
 use base64::prelude::*;
 use uuid::Uuid;
 
-use crate::{api::{api_client::ApiClient}, encryption::encryption_helpers::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest}}, storage::state_storage::{AppConfig, Vault}};
+use crate::{api::api_client::{ApiClient, RemoteConfig}, encryption::encryption_helpers::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest}}, storage::state_storage::{AppConfig, Vault}};
 
 #[derive(Clone, Debug)]
 pub struct DecryptedVaultItem {
@@ -11,7 +11,16 @@ pub struct DecryptedVaultItem {
     pub content: String,
 }
 
-// should AppConfig and ApiClient be pointers?
+pub fn add_remote_config(app: &mut AppConfig, config: RemoteConfig) {
+    match app.set_remote_config(config) {
+        Ok(_) => {},
+        Err(e) => println!("Error saving remote config {}", e),
+    }
+    // TODO: set config in api client
+}
+
+// TODO getter to list all remotes 
+
 pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) {
     let salt = Arc::new(generate_salt());
 
