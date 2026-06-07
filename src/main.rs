@@ -1,6 +1,6 @@
 use std::{io::{self, Read}};
 
-use crate::{api::api_client::{self, RemoteConfig}, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig, tui::tui_module::TuiModule};
+use crate::{api::api_client::{self, RemoteConfig}, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig, tui::tui_module::TuiModule};
 use crate::encryption::encryption_helpers::generate_password;
 use clap::{Parser, Subcommand};
 
@@ -51,13 +51,13 @@ async fn main() {
     let _ = app.get_account_key();
     let _ = app.get_password();
     
-    /* 
-    match add_remote_config(&mut app, RemoteConfig { name: String::from("local"), base_url: String::from("http://localhost:8000"), jwt: String::from("") }) {
+    let _ = get_all_remotes(&mut app);
+    match add_remote_config(&mut app, &RemoteConfig { name: String::from("local"), base_url: String::from("http://localhost:8000"), jwt: String::from("") }) {
         Ok(_) => {},
         Err(e) => println!("{}", e)
     }
-    */
-    let mut apiclient = api_client::ApiClient::new("localhost".to_string(), "8000".to_string(), String::from("local"), Some(app.client_state.auth_state.jwt.to_string())).unwrap();
+    let active_remote_config = app.client_state.remote_configs.get(&app.get_active_remote().unwrap_or(String::from("local"))).unwrap().clone();
+    let mut apiclient = api_client::ApiClient::new(active_remote_config.base_url, active_remote_config.name, Some(app.client_state.auth_state.jwt.to_string())).unwrap();
 
     match &args.action {
         Actions::Signup { username, password } => {
@@ -163,8 +163,9 @@ async fn main() {
             
         },
         Actions::AddRemote { remote_name, url, port } => {
+            let _ = get_all_remotes(&mut app);
             let full_conn_str = format!("http://{}:{}", url, port.clone().unwrap_or("8000".to_string()));
-            match add_remote_config(&mut app, RemoteConfig { name: remote_name.to_string(), base_url: full_conn_str, jwt: String::from("") }) {
+            match add_remote_config(&mut app, &RemoteConfig { name: remote_name.to_string(), base_url: full_conn_str, jwt: String::from("") }) {
                 Ok(_) => {},
                 Err(e) => println!("{}", e)
             }
@@ -174,9 +175,9 @@ async fn main() {
                 Ok(_) => {
                     for r in app.client_state.remote_configs {
                         if r.0 == apiclient.remote_config.name {
-                            println!("Current => {}: {}", r.0, r.1);
+                            println!("Current => {}: {}", r.0, r.1.base_url);
                         } else {
-                            println!("{}: {}", r.0, r.1);
+                            println!("{}: {}", r.0, r.1.base_url);
                         }
                         
                     }
@@ -186,10 +187,15 @@ async fn main() {
         },
         Actions::SwitchRemote { remote_name } => {
             let _ = app.get_remote_configs();
-            let config = app.client_state.remote_configs.get(remote_name).unwrap();
-            match apiclient.set_current_remote(RemoteConfig { name: remote_name.to_string(), base_url: config.to_string(), jwt: String::from("") }, app.client_state.auth_state.device_id, &app.client_state.auth_state.password).await {
-                Ok(_) => {},
-                Err(e) => println!("{}", e)
+            let _ = app.get_password();
+            let config = app.client_state.remote_configs.get(remote_name).unwrap().clone();
+            match set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await {
+                Ok(_) => {
+                    let _ = app.set_active_remote(remote_name.to_string());
+                },
+                Err(e) => { 
+                    println!("{}", e); 
+                }
             }
         },
         Actions::Tui => {

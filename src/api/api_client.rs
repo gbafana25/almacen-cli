@@ -6,16 +6,16 @@ use uuid::Uuid;
 
 use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest, VaultItemResponse}};
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct RemoteConfig {
     pub name: String,
     pub base_url: String,
     pub jwt: String,
 }
 
-impl From<(String, String)> for RemoteConfig {
-    fn from(value: (String, String)) -> Self {
-        Self { name: value.0, base_url: value.1, jwt: String::from("") }
+impl From<(String, RemoteConfig)> for RemoteConfig {
+    fn from(value: (String, RemoteConfig)) -> Self {
+        Self { name: value.0, base_url: value.1.base_url, jwt: value.1.jwt }
     }
 }
 
@@ -25,28 +25,14 @@ pub struct ApiClient {
 }
 
 impl ApiClient {
-    pub fn new(base_url: String, port: String, remote_name: String, jwt: Option<String>) -> Result<Self, reqwest::Error> {
+    pub fn new(base_url: String, remote_name: String, jwt: Option<String>) -> Result<Self, reqwest::Error> {
         let client = Client::builder()
             .timeout(Duration::from_secs(30))
             .pool_idle_timeout(Duration::from_secs(90))
             .pool_max_idle_per_host(10)
             .build()?;
 
-        let url = format!("http://{}:{}", base_url, port);
-
-        Ok(Self { client, remote_config: RemoteConfig { base_url: url, name: remote_name, jwt: jwt.unwrap_or("no jwt".to_string()) } })
-    }
-
-    pub async fn set_current_remote(&mut self, config: RemoteConfig, id: Uuid, password: &String) -> Result<LoginResponse, reqwest::Error> {
-        self.remote_config = config;
-        println!("Config set, attempting to login...");
-        match self.login(LoginRequest { id: id, password: password.to_string() }).await {
-            Ok(resp_body) => {
-                self.remote_config.jwt = resp_body.jwt.clone();
-                Ok(resp_body)
-            },
-            Err(e) => Err(e),
-        }
+        Ok(Self { client, remote_config: RemoteConfig { base_url: base_url, name: remote_name, jwt: jwt.unwrap_or("no jwt".to_string()) } })
     }
 
     pub async fn login(&mut self, login_request: LoginRequest) -> Result<LoginResponse, reqwest::Error> {

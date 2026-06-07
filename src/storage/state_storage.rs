@@ -51,7 +51,7 @@ pub struct ClientState {
     pub vaults: HashMap<String, Vault>,
     pub vault_ids: Vec<Uuid>,
     pub item_ids: HashMap<String, Uuid>,
-    pub remote_configs: HashMap<String, String>,
+    pub remote_configs: HashMap<String, RemoteConfig>,
 }
 
 pub struct AppConfig {
@@ -250,12 +250,11 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn set_remote_config(&self, config: RemoteConfig) -> anyhow::Result<()> {
+    pub fn set_remote_config(&self) -> anyhow::Result<()> {
         let write_txn = self.db.begin_write()?;
         {
             let mut table = write_txn.open_table(TABLE)?;
-            let mut config_vector: Vec<RemoteConfig> = self.client_state.remote_configs.clone().into_iter().map(Into::into).collect();
-            config_vector.push(config);
+            let config_vector: Vec<RemoteConfig> = self.client_state.remote_configs.clone().into_iter().map(Into::into).collect();
             table.insert("remote_configs", serde_json::to_string(&config_vector)?.as_str())?;
         }
         write_txn.commit()?;
@@ -265,8 +264,22 @@ impl AppConfig {
     pub fn get_remote_configs(&mut self) -> anyhow::Result<()> {
         let config_vector: Vec<RemoteConfig> = serde_json::from_str(&self.read_value("remote_configs")?)?;
         for c in config_vector {
-            self.client_state.remote_configs.insert(c.name, c.base_url);
+            self.client_state.remote_configs.insert(c.clone().name, c);
         }
         Ok(())
+    }
+
+    pub fn set_active_remote(&mut self, active_config_name: String) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert("active_config_name", active_config_name.as_str())?;
+        }
+        write_txn.commit()?;
+        Ok(())
+    }
+
+    pub fn get_active_remote(&self) -> anyhow::Result<String> {
+        Ok(self.read_value("active_config_name")?)
     }
 }

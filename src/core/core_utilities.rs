@@ -1,4 +1,4 @@
-use std::{sync::Arc};
+use std::sync::Arc;
 use base64::prelude::*;
 use uuid::Uuid;
 
@@ -11,10 +11,10 @@ pub struct DecryptedVaultItem {
     pub content: String,
 }
 
-pub fn add_remote_config(app: &mut AppConfig, config: RemoteConfig) -> anyhow::Result<()> {
-    match app.set_remote_config(config.clone()) {
+pub fn add_remote_config(app: &mut AppConfig, config: &RemoteConfig) -> anyhow::Result<()> {
+    app.client_state.remote_configs.insert(config.name.clone(), config.clone());
+    match app.set_remote_config() {
         Ok(_) => {
-            app.client_state.remote_configs.insert(config.name, config.base_url);
             Ok(())
         },
         Err(e) => Err(e.into()),
@@ -73,7 +73,13 @@ pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClien
                 
             match apiclient.login(login_req).await {
                 Ok(_resp) => {
+                    let jwt = _resp.jwt.clone();
                     app.set_password(password)?;
+                    let config_name = app.get_active_remote().unwrap_or(String::from("local"));
+                    let mut active_config: RemoteConfig = app.client_state.remote_configs.get(&config_name).unwrap().clone();
+                    active_config.jwt = jwt;
+                    app.client_state.remote_configs.insert(config_name, active_config.clone());
+                    let _ = app.set_remote_config();
                     Ok(app.set_jwt_token(&_resp.jwt)?)
                 },
                 Err(e) => Err(e.into())
@@ -82,6 +88,19 @@ pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClien
         Err(e) => Err(e)
     }
 }
+
+pub async fn set_current_remote(config: RemoteConfig, apiclient: &mut ApiClient, app: &mut AppConfig) -> anyhow::Result<()> {
+        apiclient.remote_config = config;
+        app.get_password().unwrap();
+        println!("Config set, attempting to login...");
+        match login(app, &app.client_state.auth_state.password.clone(), apiclient).await {
+            Ok(_) => {
+                //apiclient.remote_config.jwt = resp_body.jwt.clone();
+                Ok(())
+            },
+            Err(e) => Err(e),
+        }
+    }
 
 pub async fn create_device(app: &mut AppConfig, device_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     apiclient.create_device(CreateDeviceRequest { name: String::from(device_name), user_id: app.client_state.auth_state.user_id}).await?;
