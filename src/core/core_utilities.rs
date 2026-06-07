@@ -90,17 +90,20 @@ pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClien
 }
 
 pub async fn set_current_remote(config: RemoteConfig, apiclient: &mut ApiClient, app: &mut AppConfig) -> anyhow::Result<()> {
-        apiclient.remote_config = config;
-        app.get_password().unwrap();
-        println!("Config set, attempting to login...");
-        match login(app, &app.client_state.auth_state.password.clone(), apiclient).await {
-            Ok(_) => {
-                //apiclient.remote_config.jwt = resp_body.jwt.clone();
-                Ok(())
-            },
-            Err(e) => Err(e),
-        }
+    apiclient.remote_config = config;
+    app.get_password().unwrap();
+    Ok(())
+    /* 
+    println!("Config set, attempting to login...");
+    match login(app, &app.client_state.auth_state.password.clone(), apiclient).await {
+        Ok(_) => {
+            //apiclient.remote_config.jwt = resp_body.jwt.clone();
+            Ok(())
+        },
+        Err(e) => Err(e),
     }
+    */
+}
 
 pub async fn create_device(app: &mut AppConfig, device_name: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     apiclient.create_device(CreateDeviceRequest { name: String::from(device_name), user_id: app.client_state.auth_state.user_id}).await?;
