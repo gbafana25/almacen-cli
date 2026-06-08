@@ -33,6 +33,7 @@ enum Actions {
     AddRemote { remote_name: String, url: String, port: Option<String> },
     GetRemotes,
     SwitchRemote { remote_name: String },
+    SyncVault { remote1: String, remote2: String, vault_name: String },
     Tui,
 }
 
@@ -66,25 +67,18 @@ async fn main() {
             let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
         },
         Actions::Login { password } => {
-            match login(&mut app, password, &mut apiclient).await {
-                Ok(_) => {
-                    let _ = get_devices(&mut app, &mut apiclient).await;
-                    println!("Device: {}", app.client_state.auth_state.device_id);
-                },
-                Err(e) => println!("{}", e),
-            }
+            login(&mut app, password, &mut apiclient).await.expect("Error logging in");
+            let _ = get_devices(&mut app, &mut apiclient).await;
+            println!("Device: {}", app.client_state.auth_state.device_id);
+               
         },
         Actions::CreateVault { vault_name } => {
-            let _ = create_vault(&mut app, vault_name, &mut apiclient).await;
+            create_vault(&mut app, vault_name, &mut apiclient).await.expect("Error creating vault");
         },
         Actions::GetVaults => {
-            match get_vaults(&mut app, &mut apiclient).await {
-                Ok(_vaults) => {
-                    for v in app.client_state.vaults {
-                        println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
-                    }
-                },
-                Err(e) => println!("{}", e)
+            get_vaults(&mut app, &mut apiclient).await.expect("Error getting vaults");
+            for v in app.client_state.vaults {
+                println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
             }
         },
         Actions::UpdateVault { new_vault_name, current_vault_name } => {
@@ -94,39 +88,23 @@ async fn main() {
         },
         Actions::GetItems { vault_name} => {
             let _ = app.get_vault(vault_name);
-            match app.client_state.vaults.get(vault_name) {
-                Some(vault) => {
-                    let vault_id = vault.vault_id;
-                    match get_vault(&mut app, &vault_id, &mut apiclient).await {
-                        Ok(_) => {
-                            match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
-                                Ok(items) => {
-                                    for i in items {
-                                        println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
-                                    }
-                                },
-                                Err(e) => println!("{}", e)
-                            }
-                        },
-                        Err(_e) => println!("Unable to retrieve vault1"),
-                    }
-                },
-                None => println!("Unable to retrieve vault from local storage"),
+            let vault = app.client_state.vaults.get(vault_name).expect("Unable to load vault");
+                
+            let vault_id = vault.vault_id;
+            get_vault(&mut app, &vault_id, &mut apiclient).await.expect("Failed to fetch vault info");
+            let items = get_vault_items(&mut app, &vault_id, &mut apiclient).await.expect("Unable to fetch items");
+            for i in items {
+                println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
             }
-            
-            
         },
         Actions::GetItem { item_name, vault_name } => {
             let _ = app.get_vault(vault_name);
             let _ = app.get_item_ids();
             let item_id = app.client_state.item_ids.get(item_name).unwrap().clone();
-            match get_vault_item(&mut app, &item_id, &mut apiclient).await {
-                Ok(item) => {
-                    println!("{} ({}): {}", item.name, item.id, item.content);
-                    let _ = clipboard_handler.copy_to_clipboard(&item.content);
-                },
-                Err(e) => println!("{}", e),
-            }
+            let item = get_vault_item(&mut app, &item_id, &mut apiclient).await.expect("Error getting item");
+            println!("{} ({}): {}", item.name, item.id, item.content);
+            let _ = clipboard_handler.copy_to_clipboard(&item.content);
+               
         },
         Actions::CreateItem { secret_name, vault_name, secret_content, generate } => {
             let _ = get_vaults(&mut app, &mut apiclient).await;
@@ -189,14 +167,48 @@ async fn main() {
             let _ = app.get_remote_configs();
             let _ = app.get_password();
             let config = app.client_state.remote_configs.get(remote_name).unwrap().clone();
-            match set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await {
-                Ok(_) => {
-                    let _ = app.set_active_remote(remote_name.to_string());
-                },
-                Err(e) => { 
-                    println!("{}", e); 
+            set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await.expect("Unable to switch to remote");
+            let _ = app.set_active_remote(remote_name.to_string()).expect("Unable to set active remote");
+        },
+        Actions::SyncVault { remote1, remote2, vault_name } => {
+            let _ = app.get_remote_configs();
+            let _ = app.get_password();
+            let config = app.client_state.remote_configs.get(remote1).unwrap().clone();
+            set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await.unwrap();
+     
+                let _ = app.set_active_remote(remote1.to_string());
+                // get all vault items
+                let _ = app.get_vault(vault_name);
+                let vault = app.client_state.vaults.get(vault_name).expect("Failed to get vault from local storage");
+                    
+                let vault_id = vault.vault_id;
+                get_vault(&mut app, &vault_id, &mut apiclient).await.expect("Failed to fetch vault info");
+                    
+                match get_vault_items(&mut app, &vault_id, &mut apiclient).await {
+                    Ok(items) => {
+                        // switch to remote2 and copy
+                        let _ = app.get_remote_configs();
+                        let _ = app.get_password();
+                        let config = app.client_state.remote_configs.get(remote2).unwrap().clone();
+                        set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await.expect("Unable to switch to remote");
+                        let _ = app.set_active_remote(remote2.to_string()).expect("Unable to set active remote");
+
+                        // create a new vault on second remote
+                        match create_vault(&mut app, vault_name, &mut apiclient).await {
+                            Ok(_) => {},
+                            Err(_) => {},
+                        }
+                        let _ = get_vaults(&mut app, &mut apiclient).await;
+                        let selected_vault = app.client_state.vaults.get(vault_name).unwrap();
+                        let vault_id = selected_vault.vault_id;
+                        
+                        // copy all items into new vault
+                        for i in items {
+                            create_vault_item(&mut app, &vault_id, &i.name, &i.content, &mut apiclient).await.expect("Error copying item");    
+                        }
+                    },
+                    Err(e) => println!("{}", e)
                 }
-            }
         },
         Actions::Tui => {
             let mut terminal = ratatui::init();
