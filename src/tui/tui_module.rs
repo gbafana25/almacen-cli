@@ -7,7 +7,10 @@ use uuid::Uuid;
 use crate::clipboard::clipboard_handler::ClipboardHandler;
 use crate::core::core_utilities::{DecryptedVaultItem, create_vault, create_vault_item, get_vault_items};
 use crate::tui::tui_module::ProgramMode::{CreateItem, CreateVault};
+use crate::tui::tui_module::vault_menu::VaultMenu;
 use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
+pub mod vault_menu;
+
 
 #[derive(Debug, Default)]
 pub struct TuiModule {
@@ -182,8 +185,22 @@ impl TuiModule {
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal, app: &mut AppConfig, apiclient: &mut ApiClient, clipboard_handler: &mut ClipboardHandler) -> anyhow::Result<()> {
         while !self.exit {
-            terminal.draw(|frame| self.draw(frame))?;
-            self.handle_events(app, apiclient, clipboard_handler).await?;
+            let mut vault_menu = VaultMenu::new();
+            terminal.draw(|frame| {
+                match self.selected_menu {
+                    SelectedMenu::Vaults => {
+                        
+                        vault_menu.draw(frame, self);
+                    },
+                    SelectedMenu::Items => self.draw(frame),
+                }
+                
+            })?;
+            match self.selected_menu {
+                SelectedMenu::Vaults => vault_menu.handle_events(app, apiclient, clipboard_handler, self).await?,
+                SelectedMenu::Items => self.handle_events(app, apiclient, clipboard_handler).await?,
+            }
+            
         }
         Ok(())
     }
@@ -373,23 +390,14 @@ impl TuiModule {
             },
             KeyCode::Enter => {
                 // get vault items or copy item
-                match self.selected_menu {
-                    SelectedMenu::Vaults => {
-                        self.status_text.clear();
-                        self.refresh_item_list(app, apiclient).await;
-                    },
-                    SelectedMenu::Items => {
-                        let selected_item = match self.list_state.selected() {
-                            Some(idx) => idx,
-                            None => 0,
-                        };
-                        let _ = match self.item_info.get(selected_item) {
-                            Some(i) => clipboard_handler.copy_to_clipboard(&i.content.clone()).unwrap(),
-                            None => println!("enter: {:?}, {}", self.item_info, selected_item),
-                        };
-                        
-                    },
-                }
+                let selected_item = match self.list_state.selected() {
+                    Some(idx) => idx,
+                    None => 0,
+                };
+                let _ = match self.item_info.get(selected_item) {
+                    Some(i) => clipboard_handler.copy_to_clipboard(&i.content.clone()).unwrap(),
+                    None => println!("enter: {:?}, {}", self.item_info, selected_item),
+                };
                 
             },
             _ => {}
