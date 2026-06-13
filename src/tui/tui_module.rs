@@ -4,11 +4,11 @@ use ratatui::{
     DefaultTerminal, Frame, crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind}, style::Stylize, symbols::border, text::{Line, Text}, widgets::{Block, List, ListState, Paragraph, StatefulWidget, Widget}
 };
 use uuid::Uuid;
-use crate::clipboard::clipboard_handler::ClipboardHandler;
-use crate::core::core_utilities::{DecryptedVaultItem, create_vault, create_vault_item, get_vault_items};
+use crate::clipboard::ClipboardHandler;
+use crate::core::{DecryptedVaultItem, create_vault, create_vault_item, get_vault_items};
 use crate::tui::tui_module::ProgramMode::{CreateItem, CreateVault};
 use crate::tui::tui_module::vault_menu::VaultMenu;
-use crate::{api::api_client::ApiClient, core::core_utilities::{get_devices, get_vaults, login}, storage::state_storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
+use crate::{api::ApiClient, core::{get_devices, get_vaults, login}, storage::{AppConfig, Vault}, tui::tui_module::ProgramMode::{Command, Search}};
 pub mod vault_menu;
 
 

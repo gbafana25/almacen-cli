@@ -1,15 +1,15 @@
 use std::{io::{self, Read}};
 
-use crate::{api::api_client::{self, RemoteConfig}, clipboard::clipboard_handler::ClipboardHandler, core::core_utilities::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::state_storage::AppConfig, tui::tui_module::TuiModule};
-use crate::encryption::encryption_helpers::generate_password;
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::AppConfig, tui::tui_module::TuiModule};
+use crate::encryption::generate_password;
 use clap::{Parser, Subcommand};
 
-pub mod api;
+mod api;
 pub mod models;
 pub mod storage;
 pub mod encryption;
 pub mod core;
-pub mod clipboard;
+mod clipboard;
 pub mod tui;
 
 #[derive(Parser, Debug)]
@@ -41,7 +41,7 @@ enum Actions {
 async fn main() {
     let args = Args::parse();
     
-    let mut clipboard_handler = ClipboardHandler::new(clipboard::clipboard_handler::SystemTypes::Linux).unwrap();
+    let mut clipboard_handler = ClipboardHandler::new(clipboard::SystemTypes::Linux).unwrap();
 
     let mut app: AppConfig = AppConfig::new().unwrap();
     
@@ -58,7 +58,7 @@ async fn main() {
         Err(e) => println!("{}", e)
     }
     let active_remote_config = app.client_state.remote_configs.get(&app.get_active_remote().unwrap_or(String::from("local"))).unwrap().clone();
-    let mut apiclient = api_client::ApiClient::new(active_remote_config.base_url, active_remote_config.name, Some(app.client_state.auth_state.jwt.to_string())).unwrap();
+    let mut apiclient = ApiClient::new(active_remote_config.base_url, active_remote_config.name, Some(app.client_state.auth_state.jwt.to_string())).unwrap();
 
     match &args.action {
         Actions::Signup { username, password } => {

@@ -1,6 +1,6 @@
 use ratatui::{Frame, crossterm::event::{self, Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Style, Stylize}, text::Line, widgets::{Block, List, ListState, StatefulWidget}};
 
-use crate::{api::api_client::ApiClient, clipboard::clipboard_handler::ClipboardHandler, storage::state_storage::{AppConfig, Vault}, tui::tui_module::{ProgramMode::{Command, Search}, SelectedMenu, TuiModule}};
+use crate::{api::ApiClient, clipboard::ClipboardHandler, storage::{AppConfig, Vault}, tui::tui_module::{ProgramMode::{Command, Search}, SelectedMenu, TuiModule}};
 
 #[derive(Debug, Default)]
 pub struct VaultMenu {
