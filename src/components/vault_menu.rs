@@ -1,5 +1,4 @@
 use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
-use uuid::Uuid;
 
 use crate::{components::Component, storage::{AppConfig, Vault}, tui::{Action, ActionResponse}};
 
@@ -121,6 +120,9 @@ impl Component for VaultMenu {
                                 self.screen_mode = VaultScreenMode::Create;
                                 return Ok(None)
                             },
+                            KeyCode::Enter => {
+                                return Ok(Some(Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)))
+                            }
                             _ => None,
                         }
                     },

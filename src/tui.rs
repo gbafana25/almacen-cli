@@ -46,7 +46,7 @@ impl<'a> Tui<'a> {
             terminal.draw(|frame| {
                 match self.current_screen {
                     Menu::Vaults => { let _ = self.vault_menu.draw(frame, frame.area()); },
-                    Menu::Items => todo!(),
+                    Menu::Items => { let _ = self.item_menu.draw(frame, frame.area()); },
                 }
                 
             })?;
@@ -59,6 +59,9 @@ impl<'a> Tui<'a> {
         if let Some(action) = self.vault_menu.handle_events(event.clone())? {
             self.handle_action(action).await?;
         };
+        if let Some(action) = self.item_menu.handle_events(event.clone())? {
+            self.handle_action(action).await?;
+        }
         Ok(())
     }
 
@@ -74,6 +77,7 @@ impl<'a> Tui<'a> {
                     },
                     Err(e) => println!("{}", e)
                 }
+                self.current_screen = Menu::Vaults;
                 self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
                 
             },
@@ -87,6 +91,8 @@ impl<'a> Tui<'a> {
                     },
                     Err(e) => println!("{}", e)
                 }
+                self.current_screen = Menu::Items;
+                self.item_menu.update(&ActionResponse::SyncItems(items))?;
                 
             },
             Action::Exit => self.exit = true,
