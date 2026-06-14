@@ -3,13 +3,9 @@ use ratatui::{Frame, crossterm::event::{Event, KeyEvent}, layout::Rect};
 use crate::{storage::AppConfig, tui::{Action, ActionResponse}};
 
 pub mod vault_menu;
+pub mod item_menu;
 
 pub trait Component {
-
-    fn register_config_handler(&mut self, config: &mut AppConfig) -> anyhow::Result<()> {
-        let _ = config; // to appease clippy
-        Ok(())
-    }
 
     fn handle_events(&mut self, event: Event) -> anyhow::Result<Option<Action>> {
         let action = match event {

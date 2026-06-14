@@ -1,4 +1,4 @@
-use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Style, Stylize}, text::Line, widgets::{Block, List, ListState}};
+use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
 use uuid::Uuid;
 
 use crate::{components::Component, storage::{AppConfig, Vault}, tui::{Action, ActionResponse}};
@@ -7,6 +7,15 @@ use crate::{components::Component, storage::{AppConfig, Vault}, tui::{Action, Ac
 pub struct VaultMenu {
     pub vault_info: Vec<Vault>,
     pub list_state: ListState,
+    pub screen_mode: VaultScreenMode,
+    pub input_value: String,
+}
+
+#[derive(Default)]
+pub enum VaultScreenMode {
+    #[default]
+    Query,
+    Create,
 }
 
 impl VaultMenu {
@@ -42,24 +51,6 @@ impl VaultMenu {
 }
 
 impl Component for VaultMenu {
-    fn register_config_handler(&mut self, config: &mut AppConfig) -> anyhow::Result<()> {
-        // may also be able to remove this function from Component trait
-        let mut vaults: Vec<Vault> = vec![];
-        let selected_index = match self.list_state.selected() { Some(i) => i, None => 0 };
-        let stored_selected = match self.vault_info.get(selected_index) {
-            Some(v) => v,
-            None => {
-                &Vault { vault_name: "not found".to_string(), vault_id: Uuid::new_v4(), vault_key: vec![] }
-            }
-        };
-        for (index, v) in config.client_state.vaults.iter().enumerate() {
-            vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] });
-            if v.1.vault_id == stored_selected.vault_id {
-                self.list_state.select(Some(index));
-            }
-        }
-        Ok(())
-    }
 
     fn update(&mut self, message: &ActionResponse) -> anyhow::Result<()> {
         if let ActionResponse::SyncVaults(updated_vaults) = message {
@@ -76,6 +67,8 @@ impl Component for VaultMenu {
             "get vaults ".blue().bold(),
             "<c>: ".into(),
             "create vault ".blue().bold(),
+            "<q>: ".into(),
+            "quit ".blue().bold(),
         ]);
         let chunks = Layout::vertical([
                     Constraint::Min(0),
@@ -83,24 +76,75 @@ impl Component for VaultMenu {
                 ]).split(area);
         let vaults: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
         frame.render_stateful_widget(List::new(vaults).block(Block::bordered().title(title.left_aligned()).title_bottom(instructions.centered())).highlight_style(Style::new().bold()).highlight_symbol("> "), chunks[0], &mut self.list_state);
+        if let VaultScreenMode::Create = self.screen_mode {
+            // render create vault popup
+            let popup_block = Line::from("Create Vault".white());
+            let centered_area = area.centered(Constraint::Percentage(60), Constraint::Percentage(20));
+            // clears out any background in the area before rendering the popup
+            frame.render_widget(Clear, centered_area);
+
+             
+            let layout = Layout::vertical([
+                Constraint::Length(1),
+                Constraint::Length(3),
+            ]);
+            
+
+            let [label, input_area] = centered_area.layout(&layout);
+            let input_label = Block::bordered().title("Vault Name");
+            let input = Paragraph::new(self.input_value.as_str()).style(Style::default().fg(Color::Yellow)).block(input_label);
+            frame.render_widget(popup_block, label);
+            frame.render_widget(input, input_area);
+
+        }
+        
         Ok(())
     }
 
     fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<Action>> {
         let action = match event {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
-                match key_event.code {
-                    KeyCode::Char('v') => return Ok(Some(Action::GetVaults)),
-                    KeyCode::Char('q') => return Ok(Some(Action::Exit)),
-                    KeyCode::Char('j') => {
-                        self.down();
-                        return Ok(None);
+                match self.screen_mode {
+                    VaultScreenMode::Query => {
+                        match key_event.code {
+                            KeyCode::Char('v') => return Ok(Some(Action::GetVaults)),
+                            KeyCode::Char('q') => return Ok(Some(Action::Exit)),
+                            KeyCode::Char('j') => {
+                                self.down();
+                                return Ok(None);
+                            },
+                            KeyCode::Char('k') => {
+                                self.up();
+                                return Ok(None);
+                            },
+                            KeyCode::Char('c') => {
+                                self.screen_mode = VaultScreenMode::Create;
+                                return Ok(None)
+                            },
+                            _ => None,
+                        }
                     },
-                    KeyCode::Char('k') => {
-                        self.up();
-                        return Ok(None);
-                    }
-                    _ => None,
+                    VaultScreenMode::Create => {
+                        match key_event.code {
+                            KeyCode::Esc => {
+                                self.screen_mode = VaultScreenMode::Query;
+                                return Ok(None)
+                            },
+                            KeyCode::Char(anychar) => {
+                                self.input_value.push(anychar);
+                                return Ok(None)
+                            },
+                            KeyCode::Backspace => {
+                                self.input_value.pop();
+                                return Ok(None)
+                            },
+                            KeyCode::Enter => {
+                                self.screen_mode = VaultScreenMode::Query;
+                                return Ok(Some(Action::CreateVault(self.input_value.clone())))
+                            },
+                            _ => None,
+                        }
+                    },
                 }
             },
             _ => None

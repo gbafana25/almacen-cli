@@ -1,13 +1,15 @@
 use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
-use crate::{api::ApiClient, components::{Component, vault_menu::VaultMenu}, core::{DecryptedVaultItem, get_vaults}, storage::{AppConfig, Vault}};
+use crate::{api::ApiClient, components::{Component, item_menu::ItemMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, get_vault_items, get_vaults}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
     apiclient: &'a mut ApiClient,
     exit: bool,
     vault_menu: VaultMenu,
+    item_menu: ItemMenu,
     current_screen: Menu,
     
 }
@@ -23,7 +25,8 @@ pub enum Menu {
 pub enum Action {
     #[default]
     GetVaults,
-    GetItems,
+    GetItems(Uuid),
+    CreateVault(String),
     Exit,
 }
 
@@ -34,12 +37,10 @@ pub enum ActionResponse {
 
 impl<'a> Tui<'a> {
     pub fn new(config: &'a mut AppConfig, apiclient: &'a mut ApiClient) -> anyhow::Result<Self> {
-        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new() })
+        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new() })
     }
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
-        self.vault_menu.register_config_handler(self.config)?;
-
         while !self.exit {
             self.handle_events().await?;
             terminal.draw(|frame| {
@@ -76,8 +77,22 @@ impl<'a> Tui<'a> {
                 self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
                 
             },
-            Action::GetItems => todo!(),
+            Action::GetItems(vault_id) => {
+                let mut items: Vec<DecryptedVaultItem> = vec![];
+                match get_vault_items(self.config, &vault_id, self.apiclient).await {
+                    Ok(_items) => {
+                        for v in _items {
+                            items.push(DecryptedVaultItem { id: v.id, name: v.name, content: v.content });
+                        }
+                    },
+                    Err(e) => println!("{}", e)
+                }
+                
+            },
             Action::Exit => self.exit = true,
+            Action::CreateVault(vault_name) => {
+                create_vault(self.config, &vault_name, self.apiclient).await?;
+            },
         }
         Ok(())
     }
