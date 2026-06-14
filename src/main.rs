@@ -1,16 +1,17 @@
 use std::{io::{self, Read}};
 
-use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::AppConfig, tui::tui_module::TuiModule};
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::AppConfig, tui::Tui};
 use crate::encryption::generate_password;
 use clap::{Parser, Subcommand};
 
 mod api;
-pub mod models;
-pub mod storage;
-pub mod encryption;
-pub mod core;
+mod models;
+mod storage;
+mod encryption;
+mod core;
 mod clipboard;
-pub mod tui;
+mod tui;
+mod components;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -211,8 +212,10 @@ async fn main() {
                 }
         },
         Actions::Tui => {
-            let mut terminal = ratatui::init();
-            TuiModule::default().run(&mut terminal, &mut app, &mut apiclient, &mut clipboard_handler).await.unwrap();
+            let mut terminal = Tui::new(&mut app, &mut apiclient).unwrap();
+            let mut term_object = ratatui::init();
+            terminal.run(&mut term_object).await.unwrap();
+            //TuiModule::default().run(&mut terminal, &mut app, &mut apiclient, &mut clipboard_handler).await.unwrap();
             
         }
     }
