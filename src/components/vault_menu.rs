@@ -1,6 +1,6 @@
 use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
 
-use crate::{components::Component, storage::{AppConfig, Vault}, tui::{Action, ActionResponse}};
+use crate::{components::Component, storage::{Vault}, tui::{Action, ActionResponse}};
 
 #[derive(Default)]
 pub struct VaultMenu {
@@ -66,6 +66,8 @@ impl Component for VaultMenu {
             "get vaults ".blue().bold(),
             "<c>: ".into(),
             "create vault ".blue().bold(),
+            "<r>: ".into(),
+            "refresh ".blue().bold(),
             "<q>: ".into(),
             "quit ".blue().bold(),
         ]);
@@ -122,6 +124,10 @@ impl Component for VaultMenu {
                             },
                             KeyCode::Enter => {
                                 return Ok(Some(Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)))
+                            },
+                            KeyCode::Char('r') => {
+                                self.screen_mode = VaultScreenMode::Query;
+                                return Ok(Some(Action::GetVaults));
                             }
                             _ => None,
                         }

@@ -2,11 +2,12 @@ use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{api::ApiClient, components::{Component, item_menu::ItemMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, get_vault_items, get_vaults}, storage::{AppConfig, Vault}};
+use crate::{api::ApiClient, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_vault_items, get_vaults}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
     apiclient: &'a mut ApiClient,
+    clipboard: ClipboardHandler,
     exit: bool,
     vault_menu: VaultMenu,
     item_menu: ItemMenu,
@@ -26,18 +27,21 @@ pub enum Action {
     #[default]
     GetVaults,
     GetItems(Uuid),
+    CopyItemName(String),
+    CopyItemContent(String),
     CreateVault(String),
+    CreateItem(String, String, Uuid),
     Exit,
 }
 
 pub enum ActionResponse {
     SyncVaults(Vec<Vault>),
-    SyncItems(Vec<DecryptedVaultItem>),
+    SyncItems(Vec<DecryptedVaultItem>, Uuid),
 }
 
 impl<'a> Tui<'a> {
     pub fn new(config: &'a mut AppConfig, apiclient: &'a mut ApiClient) -> anyhow::Result<Self> {
-        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new() })
+        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new(), clipboard: ClipboardHandler::new(crate::clipboard::SystemTypes::Linux)? })
     }
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
@@ -56,11 +60,17 @@ impl<'a> Tui<'a> {
 
     async fn handle_events(&mut self) -> anyhow::Result<()> {
         let event = event::read()?;
-        if let Some(action) = self.vault_menu.handle_events(event.clone())? {
-            self.handle_action(action).await?;
-        };
-        if let Some(action) = self.item_menu.handle_events(event.clone())? {
-            self.handle_action(action).await?;
+        match self.current_screen {
+            Menu::Vaults => {
+                if let Some(action) = self.vault_menu.handle_events(event.clone())? {
+                    self.handle_action(action).await?;
+                };
+            },
+            Menu::Items => {
+                if let Some(action) = self.item_menu.handle_events(event.clone())? {
+                    self.handle_action(action).await?;
+                }
+            },
         }
         Ok(())
     }
@@ -92,13 +102,19 @@ impl<'a> Tui<'a> {
                     Err(e) => println!("{}", e)
                 }
                 self.current_screen = Menu::Items;
-                self.item_menu.update(&ActionResponse::SyncItems(items))?;
+                self.item_menu.update(&ActionResponse::SyncItems(items, vault_id))?;
+                return Ok(())
                 
             },
             Action::Exit => self.exit = true,
             Action::CreateVault(vault_name) => {
                 create_vault(self.config, &vault_name, self.apiclient).await?;
             },
+            Action::CopyItemName(name) => self.clipboard.copy_to_clipboard(&name)?,
+            Action::CopyItemContent(content) => self.clipboard.copy_to_clipboard(&content)?,
+            Action::CreateItem(name, content, vault_id) => {
+                create_vault_item(self.config, &vault_id, &name, &content, self.apiclient).await?;
+            }
         }
         Ok(())
     }
