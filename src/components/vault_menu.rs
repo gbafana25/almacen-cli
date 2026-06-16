@@ -8,6 +8,7 @@ pub struct VaultMenu {
     pub list_state: ListState,
     pub screen_mode: VaultScreenMode,
     pub input_value: String,
+    pub selected_input: SelectedItemInput,
 }
 
 #[derive(Default)]
@@ -15,6 +16,13 @@ pub enum VaultScreenMode {
     #[default]
     Query,
     Create,
+}
+
+#[derive(Default)]
+pub enum SelectedItemInput {
+    #[default]
+    Name,
+    Submit,
 }
 
 impl VaultMenu {
@@ -88,14 +96,30 @@ impl Component for VaultMenu {
             let layout = Layout::vertical([
                 Constraint::Length(1),
                 Constraint::Length(3),
+                Constraint::Length(1),
             ]);
             
 
-            let [label, input_area] = centered_area.layout(&layout);
+            let [label, input_area, submit_area] = centered_area.layout(&layout);
             let input_label = Block::bordered().title("Vault Name");
-            let input = Paragraph::new(self.input_value.as_str()).style(Style::default().fg(Color::Yellow)).block(input_label);
+            let input = Paragraph::new(self.input_value.as_str()).style({
+                if let SelectedItemInput::Name = self.selected_input {
+                    Style::default().fg(Color::Yellow)
+                } else {
+                    Style::default()
+                }
+            }).block(input_label);
+            let submit_btn = Line::from({
+                if let SelectedItemInput::Submit = self.selected_input {
+                    "Create".yellow().bold()
+                } else {
+                    "Create".white().bold()
+                }
+            });
+
             frame.render_widget(popup_block, label);
             frame.render_widget(input, input_area);
+            frame.render_widget(submit_btn, submit_area);
 
         }
         
@@ -147,8 +171,20 @@ impl Component for VaultMenu {
                                 return Ok(None)
                             },
                             KeyCode::Enter => {
-                                self.screen_mode = VaultScreenMode::Query;
-                                return Ok(Some(Action::CreateVault(self.input_value.clone())))
+                                if let SelectedItemInput::Submit = self.selected_input {
+                                    self.screen_mode = VaultScreenMode::Query;
+                                    return Ok(Some(Action::CreateVault(self.input_value.clone())))
+                                }
+                                return Ok(None)
+                                
+                            },
+                            KeyCode::Tab => {
+                                if let SelectedItemInput::Name = self.selected_input {
+                                    self.selected_input = SelectedItemInput::Submit;
+                                } else {
+                                    self.selected_input = SelectedItemInput::Name;
+                                }
+                                return Ok(None)
                             },
                             _ => None,
                         }
