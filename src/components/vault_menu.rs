@@ -1,14 +1,16 @@
-use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
+use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, symbols::border, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
 
 use crate::{components::Component, storage::{Vault}, tui::{Action, ActionResponse}};
 
 #[derive(Default)]
 pub struct VaultMenu {
     pub vault_info: Vec<Vault>,
+    pub displayed_vaults: Vec<Vault>,
     pub list_state: ListState,
     pub screen_mode: VaultScreenMode,
     pub input_value: String,
     pub selected_input: SelectedItemInput,
+    pub search_input: String,
 }
 
 #[derive(Default)]
@@ -16,6 +18,7 @@ pub enum VaultScreenMode {
     #[default]
     Query,
     Create,
+    Search,
 }
 
 #[derive(Default)]
@@ -62,6 +65,7 @@ impl Component for VaultMenu {
     fn update(&mut self, message: &ActionResponse) -> anyhow::Result<()> {
         if let ActionResponse::SyncVaults(updated_vaults) = message {
             self.vault_info = updated_vaults.to_vec();
+            self.displayed_vaults = updated_vaults.to_vec();
         }
         Ok(())
     }
@@ -81,10 +85,13 @@ impl Component for VaultMenu {
         ]);
         let chunks = Layout::vertical([
                     Constraint::Min(0),
-                    Constraint::Length(2),
+                    Constraint::Length(3),
                 ]).split(area);
-        let vaults: Vec<String> = self.vault_info.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
+        let vaults: Vec<String> = self.displayed_vaults.clone().into_iter().map(|v| format!("{} {}", v.vault_name, v.vault_id)).collect();
         frame.render_stateful_widget(List::new(vaults).block(Block::bordered().title(title.left_aligned()).title_bottom(instructions.centered())).highlight_style(Style::new().bold()).highlight_symbol("> "), chunks[0], &mut self.list_state);
+        if let VaultScreenMode::Search = self.screen_mode {
+            frame.render_widget(Paragraph::new(self.search_input.clone().bold().yellow()).block(Block::bordered().yellow().border_set(border::THICK)), chunks[1]);
+        }
         if let VaultScreenMode::Create = self.screen_mode {
             // render create vault popup
             let popup_block = Line::from("Create Vault".white());
@@ -152,6 +159,10 @@ impl Component for VaultMenu {
                             KeyCode::Char('r') => {
                                 self.screen_mode = VaultScreenMode::Query;
                                 return Ok(Some(Action::GetVaults));
+                            },
+                            KeyCode::Char('/') => {
+                                self.screen_mode = VaultScreenMode::Search;
+                                return Ok(None)
                             }
                             _ => None,
                         }
@@ -160,10 +171,13 @@ impl Component for VaultMenu {
                         match key_event.code {
                             KeyCode::Esc => {
                                 self.screen_mode = VaultScreenMode::Query;
+                                self.input_value.clear();
                                 return Ok(None)
                             },
                             KeyCode::Char(anychar) => {
-                                self.input_value.push(anychar);
+                                if let SelectedItemInput::Name = self.selected_input {
+                                    self.input_value.push(anychar);
+                                }
                                 return Ok(None)
                             },
                             KeyCode::Backspace => {
@@ -186,6 +200,32 @@ impl Component for VaultMenu {
                                 }
                                 return Ok(None)
                             },
+                            _ => None,
+                        }
+                    },
+                    VaultScreenMode::Search => {
+                        match key_event.code {
+                            KeyCode::Char(anychar) => {
+                                self.search_input.push(anychar);
+                                self.displayed_vaults.retain(|v| v.vault_name.contains(&self.search_input));
+                                self.list_state.select(Some(0));
+                                return Ok(None)
+                            },
+                            KeyCode::Backspace =>  {
+                                self.search_input.pop();
+                                if self.search_input.len() > 0 {
+                                    self.displayed_vaults = self.vault_info.clone();
+                                    self.displayed_vaults.retain(|v| v.vault_name.contains(&self.search_input));
+                                } else {
+                                    return Ok(Some(Action::GetVaults))
+                                }
+                                return Ok(None)
+                            },
+                            KeyCode::Esc => {
+                                self.search_input.clear();
+                                self.screen_mode = VaultScreenMode::Query;
+                                return Ok(Some(Action::GetVaults))
+                            }
                             _ => None,
                         }
                     },
