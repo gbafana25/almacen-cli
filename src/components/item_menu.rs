@@ -1,5 +1,5 @@
 use anyhow::Ok;
-use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
+use ratatui::{crossterm::event::{Event, KeyCode, KeyEventKind}, layout::{Constraint, Layout}, style::{Color, Style, Stylize}, symbols::border, text::Line, widgets::{Block, Clear, List, ListState, Paragraph}};
 use uuid::Uuid;
 
 use crate::{components::Component, core::DecryptedVaultItem, tui::{Action::{CopyItemContent, CopyItemName}, ActionResponse}};
@@ -7,12 +7,14 @@ use crate::{components::Component, core::DecryptedVaultItem, tui::{Action::{Copy
 #[derive(Default)]
 pub struct ItemMenu {
     pub item_info: Vec<DecryptedVaultItem>,
+    pub displayed_items: Vec<DecryptedVaultItem>,
     pub list_state: ListState,
     pub screen_mode: ItemScreenMode,
     pub input_item_name: String,
     pub input_item_value: String,
     pub selected_input: SelectedItemInput,
     pub vault_id: Uuid,
+    pub search_input: String,
 }
 
 #[derive(Default)]
@@ -20,6 +22,7 @@ pub enum ItemScreenMode {
     #[default]
     Query,
     Create,
+    Search,
 }
 
 #[derive(Default, Clone, PartialEq)]
@@ -81,6 +84,7 @@ impl Component for ItemMenu {
             self.clear_inputs();
             self.screen_mode = ItemScreenMode::Query;
             self.item_info = items.to_vec();
+            self.displayed_items = items.to_vec();
             self.vault_id = *vault_id;
         }
         Ok(())
@@ -100,13 +104,15 @@ impl Component for ItemMenu {
         ]);
         let chunks = Layout::vertical([
                     Constraint::Min(0),
-                    Constraint::Length(2),
+                    Constraint::Length(3),
                 ]).split(area);
 
-        let items: Vec<String> = self.item_info.clone().into_iter().map(|item| format!("{} {}", item.name, item.id)).collect();
+        let items: Vec<String> = self.displayed_items.clone().into_iter().map(|item| format!("{} {}", item.name, item.id)).collect();
 
         frame.render_stateful_widget(List::new(items).block(Block::bordered().title(title.left_aligned()).title_bottom(copy_instructions.centered())).highlight_style(Style::new().bold()).highlight_symbol("> "), chunks[0], &mut self.list_state);
-        
+        if let ItemScreenMode::Search = self.screen_mode {
+            frame.render_widget(Paragraph::new(self.search_input.clone().bold().yellow()).block(Block::bordered().yellow().border_set(border::THICK)), chunks[1]);
+        }
         if let ItemScreenMode::Create = self.screen_mode {
             let popup_block = Line::from("Create Item".white());
             let centered_area = area.centered(Constraint::Percentage(60), Constraint::Percentage(40));
@@ -179,11 +185,16 @@ impl Component for ItemMenu {
                             },
                             KeyCode::Char('c') => {
                                 self.screen_mode = ItemScreenMode::Create;
+                                self.selected_input = SelectedItemInput::Name;
                                 return Ok(None)
                             },
                             KeyCode::Char('r') => {
                                 self.screen_mode = ItemScreenMode::Query;
                                 return Ok(Some(crate::tui::Action::GetItems(self.vault_id)));
+                            },
+                            KeyCode::Char('/') => {
+                                self.screen_mode = ItemScreenMode::Search;
+                                return Ok(None)
                             }
                             _ => None,
                         }
@@ -238,6 +249,32 @@ impl Component for ItemMenu {
                                 }
                                 return Ok(None)
                                 
+                            }
+                            _ => None,
+                        }
+                    },
+                    ItemScreenMode::Search => {
+                        match key_event.code {
+                            KeyCode::Char(anychar) => {
+                                self.search_input.push(anychar);
+                                self.displayed_items.retain(|i| i.name.contains(&self.search_input));
+                                self.list_state.select(Some(0));
+                                return Ok(None)
+                            },
+                            KeyCode::Backspace => {
+                                self.search_input.pop();
+                                if self.search_input.len() > 0 {
+                                    self.displayed_items = self.item_info.clone();
+                                    self.displayed_items.retain(|i| i.name.contains(&self.search_input));
+                                } else {
+                                    return Ok(Some(crate::tui::Action::GetItems(self.vault_id)));
+                                }
+                                return Ok(None)
+                            }
+                            KeyCode::Esc => {
+                                self.screen_mode = ItemScreenMode::Query;
+                                self.search_input.clear();
+                                return Ok(Some(crate::tui::Action::GetItems(self.vault_id)))
                             }
                             _ => None,
                         }

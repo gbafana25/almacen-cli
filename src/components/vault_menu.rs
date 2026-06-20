@@ -151,6 +151,7 @@ impl Component for VaultMenu {
                             },
                             KeyCode::Char('c') => {
                                 self.screen_mode = VaultScreenMode::Create;
+                                self.selected_input = SelectedItemInput::Name;
                                 return Ok(None)
                             },
                             KeyCode::Enter => {
