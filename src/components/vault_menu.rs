@@ -72,7 +72,7 @@ impl Component for VaultMenu {
     
 
     fn draw(&mut self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) -> anyhow::Result<()> {
-        let title = Line::from("Almacen Password Manager".bold());
+        let title = Line::from("Almacen Password Manager - Vaults".bold());
         let instructions = Line::from(vec![
             "<v>: ".into(),
             "get vaults ".blue().bold(),
@@ -80,6 +80,8 @@ impl Component for VaultMenu {
             "create vault ".blue().bold(),
             "<r>: ".into(),
             "refresh ".blue().bold(),
+            "<s>: ".into(),
+            "remote sources ".blue().bold(),
             "<q>: ".into(),
             "quit ".blue().bold(),
         ]);
@@ -157,6 +159,9 @@ impl Component for VaultMenu {
                             KeyCode::Enter => {
                                 return Ok(Some(Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)))
                             },
+                            KeyCode::Char('s') => {
+                                return Ok(Some(Action::GetRemotes))
+                            }
                             KeyCode::Char('r') => {
                                 self.screen_mode = VaultScreenMode::Query;
                                 return Ok(Some(Action::GetVaults));

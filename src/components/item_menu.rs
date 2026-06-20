@@ -91,7 +91,7 @@ impl Component for ItemMenu {
     }
 
     fn draw(&mut self, frame: &mut ratatui::prelude::Frame, area: ratatui::prelude::Rect) -> anyhow::Result<()> {
-        let title = Line::from("Almacen Password Manager".bold());
+        let title = Line::from("Almacen Password Manager - Items".bold());
         let copy_instructions = Line::from(vec![
             "<d>: ".into(),
             "copy secret name ".green().bold(),

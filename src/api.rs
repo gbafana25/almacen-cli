@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, LoginResponse, SignupRequest, UserResponse}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest, VaultItemResponse}};
 
-#[derive(Serialize, Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct RemoteConfig {
     pub name: String,
     pub base_url: String,

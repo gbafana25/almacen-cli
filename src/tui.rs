@@ -2,7 +2,7 @@ use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{api::ApiClient, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_vault_items, get_vaults}, storage::{AppConfig, Vault}};
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_items, get_vaults}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
@@ -11,6 +11,7 @@ pub struct Tui<'a> {
     exit: bool,
     vault_menu: VaultMenu,
     item_menu: ItemMenu,
+    remote_source_menu: RemoteSourceMenu,
     current_screen: Menu,
     
 }
@@ -20,6 +21,7 @@ pub enum Menu {
     #[default]
     Vaults,
     Items,
+    Remotes,
 }
 
 #[derive(Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,17 +33,19 @@ pub enum Action {
     CopyItemContent(String),
     CreateVault(String),
     CreateItem(String, String, Uuid),
+    GetRemotes,
     Exit,
 }
 
 pub enum ActionResponse {
     SyncVaults(Vec<Vault>),
     SyncItems(Vec<DecryptedVaultItem>, Uuid),
+    SyncRemotes(Vec<RemoteConfig>, RemoteConfig),
 }
 
 impl<'a> Tui<'a> {
     pub fn new(config: &'a mut AppConfig, apiclient: &'a mut ApiClient) -> anyhow::Result<Self> {
-        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new(), clipboard: ClipboardHandler::new(crate::clipboard::SystemTypes::Linux)? })
+        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new(), remote_source_menu: RemoteSourceMenu::new(), clipboard: ClipboardHandler::new(crate::clipboard::SystemTypes::Linux)? })
     }
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
@@ -51,6 +55,7 @@ impl<'a> Tui<'a> {
                 match self.current_screen {
                     Menu::Vaults => { let _ = self.vault_menu.draw(frame, frame.area()); },
                     Menu::Items => { let _ = self.item_menu.draw(frame, frame.area()); },
+                    Menu::Remotes => { let _ = self.remote_source_menu.draw(frame,frame.area()); }
                 }
                 
             })?;
@@ -71,6 +76,11 @@ impl<'a> Tui<'a> {
                     self.handle_action(action).await?;
                 }
             },
+            Menu::Remotes => {
+                if let Some(action) = self.remote_source_menu.handle_events(event.clone())? {
+                    self.handle_action(action).await?;
+                }
+            }
         }
         Ok(())
     }
@@ -115,6 +125,15 @@ impl<'a> Tui<'a> {
             Action::CreateItem(name, content, vault_id) => {
                 create_vault_item(self.config, &vault_id, &name, &content, self.apiclient).await?;
             }
+            Action::GetRemotes => {
+                get_all_remotes(self.config).expect("Unable to fetch remote sources");
+                let mut remote_vec = vec![];
+                for r in self.config.client_state.remote_configs.clone() {
+                    remote_vec.push(r.1);
+                }
+                self.current_screen = Menu::Remotes;
+                self.remote_source_menu.update(&ActionResponse::SyncRemotes(remote_vec, self.apiclient.remote_config.clone()))?;
+            },
         }
         Ok(())
     }
