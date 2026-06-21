@@ -34,12 +34,12 @@ impl VaultMenu {
     }
 
     fn down(&mut self) {
-        if self.vault_info.is_empty() {
+        if self.displayed_vaults.is_empty() {
             return;
         }
 
         let next = match self.list_state.selected() {
-            Some(i) if i + 1 < self.vault_info.len() => i + 1,
+            Some(i) if i + 1 < self.displayed_vaults.len() => i + 1,
             _ => 0,
         };
 
@@ -47,12 +47,12 @@ impl VaultMenu {
     }
 
     fn up(&mut self) {
-        if self.vault_info.is_empty() {
+        if self.displayed_vaults.is_empty() {
             return;
         }
 
         let prev = match self.list_state.selected() {
-            Some(0) | None => self.vault_info.len() - 1,
+            Some(0) | None => self.displayed_vaults.len() - 1,
             Some(i) => i - 1,
         };
 
@@ -151,9 +151,18 @@ impl Component for VaultMenu {
                                 self.up();
                                 return Ok(None);
                             },
+                            KeyCode::Up => {
+                                self.up();
+                                return Ok(None)
+                            },
+                            KeyCode::Down => {
+                                self.down();
+                                return Ok(None)
+                            },
                             KeyCode::Char('c') => {
                                 self.screen_mode = VaultScreenMode::Create;
                                 self.selected_input = SelectedItemInput::Name;
+                                self.input_value.clear();
                                 return Ok(None)
                             },
                             KeyCode::Enter => {
@@ -231,7 +240,18 @@ impl Component for VaultMenu {
                                 self.search_input.clear();
                                 self.screen_mode = VaultScreenMode::Query;
                                 return Ok(Some(Action::GetVaults))
-                            }
+                            },
+                            KeyCode::Enter => {
+                                return Ok(Some(Action::GetItems(self.displayed_vaults.get(self.list_state.selected().unwrap()).unwrap().vault_id)))
+                            },
+                            KeyCode::Up => {
+                                self.up();
+                                return Ok(None)
+                            },
+                            KeyCode::Down => {
+                                self.down();
+                                return Ok(None)
+                            },
                             _ => None,
                         }
                     },

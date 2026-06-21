@@ -98,6 +98,8 @@ impl<'a> Tui<'a> {
                     Err(e) => println!("{}", e)
                 }
                 self.current_screen = Menu::Vaults;
+                self.vault_menu.screen_mode = crate::components::vault_menu::VaultScreenMode::Query;
+                self.vault_menu.search_input.clear();
                 self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
                 
             },

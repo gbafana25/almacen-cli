@@ -275,6 +275,18 @@ impl Component for ItemMenu {
                                 self.screen_mode = ItemScreenMode::Query;
                                 self.search_input.clear();
                                 return Ok(Some(crate::tui::Action::GetItems(self.vault_id)))
+                            },
+                            KeyCode::Up => {
+                                self.up();
+                                return Ok(None)
+                            },
+                            KeyCode::Down => {
+                                self.down();
+                                return Ok(None)
+                            },
+                            KeyCode::Enter => {
+                                if self.displayed_items.len() != 0 { return Ok(Some(CopyItemContent(self.displayed_items.get(self.list_state.selected().unwrap()).unwrap().content.clone()))) }
+                                return Ok(None)
                             }
                             _ => None,
                         }

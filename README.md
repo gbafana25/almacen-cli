@@ -2,9 +2,9 @@
 
 - test vault sync functionality
 - refactor component rendering (in progress)
-    - remote origin selection
+    - remote origin selection - switch remote on selection
     - https://ratatui.rs/templates/component/components-home-rs/
-    - https://github.com/ratatui/templates/tree/main/component-generated
+- vault/item edit functionality
 - secret should be shared manually (text/qr code) when setting up new device
     - https://crates.io/crates/qr2term
 - unit tests
