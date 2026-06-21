@@ -19,6 +19,7 @@ pub enum VaultScreenMode {
     Query,
     Create,
     Search,
+    Edit,
 }
 
 #[derive(Default)]
@@ -78,6 +79,8 @@ impl Component for VaultMenu {
             "get vaults ".blue().bold(),
             "<c>: ".into(),
             "create vault ".blue().bold(),
+            "<e> ".into(),
+            "edit selected value".blue().bold(),
             "<r>: ".into(),
             "refresh ".blue().bold(),
             "<s>: ".into(),
@@ -94,9 +97,14 @@ impl Component for VaultMenu {
         if let VaultScreenMode::Search = self.screen_mode {
             frame.render_widget(Paragraph::new(self.search_input.clone().bold().yellow()).block(Block::bordered().yellow().border_set(border::THICK)), chunks[1]);
         }
-        if let VaultScreenMode::Create = self.screen_mode {
+        if let VaultScreenMode::Create | VaultScreenMode::Edit = self.screen_mode {
             // render create vault popup
-            let popup_block = Line::from("Create Vault".white());
+            let popup_block = match self.screen_mode {
+                VaultScreenMode::Create => Line::from("Create Vault".white()),
+                VaultScreenMode::Edit => Line::from("Edit Vault".white()),
+                _ => Line::from(""),
+            };
+            
             let centered_area = area.centered(Constraint::Percentage(60), Constraint::Percentage(20));
             // clears out any background in the area before rendering the popup
             frame.render_widget(Clear, centered_area);
@@ -111,6 +119,11 @@ impl Component for VaultMenu {
 
             let [label, input_area, submit_area] = centered_area.layout(&layout);
             let input_label = Block::bordered().title("Vault Name");
+            let submit_label = match self.screen_mode {
+                VaultScreenMode::Create => "Create",
+                VaultScreenMode::Edit => "Update",
+                _ => "",
+            };
             let input = Paragraph::new(self.input_value.as_str()).style({
                 if let SelectedItemInput::Name = self.selected_input {
                     Style::default().fg(Color::Yellow)
@@ -120,9 +133,9 @@ impl Component for VaultMenu {
             }).block(input_label);
             let submit_btn = Line::from({
                 if let SelectedItemInput::Submit = self.selected_input {
-                    "Create".yellow().bold()
+                    submit_label.yellow().bold()
                 } else {
-                    "Create".white().bold()
+                    submit_label.white().bold()
                 }
             });
 
@@ -178,6 +191,11 @@ impl Component for VaultMenu {
                             KeyCode::Char('/') => {
                                 self.screen_mode = VaultScreenMode::Search;
                                 return Ok(None)
+                            },
+                            KeyCode::Char('e') => {
+                                self.screen_mode = VaultScreenMode::Edit;
+                                self.input_value = self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_name.clone();
+                                return Ok(None)
                             }
                             _ => None,
                         }
@@ -202,6 +220,7 @@ impl Component for VaultMenu {
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
                                     self.screen_mode = VaultScreenMode::Query;
+                                    self.input_value.clear();
                                     return Ok(Some(Action::CreateVault(self.input_value.clone())))
                                 }
                                 return Ok(None)
@@ -252,6 +271,41 @@ impl Component for VaultMenu {
                                 self.down();
                                 return Ok(None)
                             },
+                            _ => None,
+                        }
+                    },
+                    VaultScreenMode::Edit => {
+                        match key_event.code {
+                            KeyCode::Esc => {
+                                self.screen_mode = VaultScreenMode::Query;
+                                self.input_value.clear();
+                                return Ok(None)
+                            },
+                            KeyCode::Char(anychar) => {
+                                if let SelectedItemInput::Name = self.selected_input {
+                                    self.input_value.push(anychar);
+                                }
+                                return Ok(None)
+                            },
+                            KeyCode::Backspace => {
+                                self.input_value.pop();
+                                return Ok(None)
+                            },
+                            KeyCode::Tab => {
+                                if let SelectedItemInput::Name = self.selected_input {
+                                    self.selected_input = SelectedItemInput::Submit;
+                                } else {
+                                    self.selected_input = SelectedItemInput::Name;
+                                }
+                                return Ok(None)
+                            },
+                            KeyCode::Enter => {
+                                if let SelectedItemInput::Submit = self.selected_input {
+                                    self.screen_mode = VaultScreenMode::Query;
+                                    return Ok(Some(Action::EditVault(self.input_value.clone(), self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_name.clone())))
+                                }
+                                return Ok(None)
+                            }
                             _ => None,
                         }
                     },

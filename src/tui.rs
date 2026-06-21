@@ -2,7 +2,7 @@ use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_items, get_vaults}, storage::{AppConfig, Vault}};
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
@@ -32,7 +32,9 @@ pub enum Action {
     CopyItemName(String),
     CopyItemContent(String),
     CreateVault(String),
+    EditVault(String, String),
     CreateItem(String, String, Uuid),
+    EditItem(String, String, String),
     GetRemotes,
     Exit,
 }
@@ -122,11 +124,22 @@ impl<'a> Tui<'a> {
             Action::CreateVault(vault_name) => {
                 create_vault(self.config, &vault_name, self.apiclient).await?;
             },
+            Action::EditVault(new_vault_name, current_vault_name) => {
+                let _ = get_vaults(self.config, self.apiclient).await;
+                let vault_to_edit = self.config.client_state.vaults.get(&current_vault_name).unwrap().clone();
+                let _ = update_vault(self.config, &new_vault_name, vault_to_edit.to_owned(), self.apiclient).await;
+            },
             Action::CopyItemName(name) => self.clipboard.copy_to_clipboard(&name)?,
             Action::CopyItemContent(content) => self.clipboard.copy_to_clipboard(&content)?,
             Action::CreateItem(name, content, vault_id) => {
                 create_vault_item(self.config, &vault_id, &name, &content, self.apiclient).await?;
-            }
+            },
+            Action::EditItem(old_secret_name, new_secret_name, new_secret_content) => {
+                let _ = self.config.get_item_ids();
+                let current_vault_item_id = self.config.client_state.item_ids.get(&old_secret_name).unwrap().clone();
+                let item_to_update = get_vault_item(self.config, &current_vault_item_id, self.apiclient).await.unwrap();
+                let _ = update_vault_item(self.config, item_to_update.id, &new_secret_name, &new_secret_content, self.apiclient).await.unwrap();
+            },
             Action::GetRemotes => {
                 get_all_remotes(self.config).expect("Unable to fetch remote sources");
                 let mut remote_vec = vec![];

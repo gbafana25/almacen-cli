@@ -23,6 +23,7 @@ pub enum ItemScreenMode {
     Query,
     Create,
     Search,
+    Edit,
 }
 
 #[derive(Default, Clone, PartialEq)]
@@ -97,6 +98,8 @@ impl Component for ItemMenu {
             "copy secret name ".green().bold(),
             "<f>: ".into(),
             "copy secret value ".green().bold(),
+            "<e> ".into(),
+            "edit secret ".green().bold(),
             "<r>: ".into(),
             "refresh ".green().bold(),
             "<c>: ".into(),
@@ -113,8 +116,12 @@ impl Component for ItemMenu {
         if let ItemScreenMode::Search = self.screen_mode {
             frame.render_widget(Paragraph::new(self.search_input.clone().bold().yellow()).block(Block::bordered().yellow().border_set(border::THICK)), chunks[1]);
         }
-        if let ItemScreenMode::Create = self.screen_mode {
-            let popup_block = Line::from("Create Item".white());
+        if let ItemScreenMode::Create | ItemScreenMode::Edit = self.screen_mode {
+            let popup_block = match self.screen_mode {
+                ItemScreenMode::Create => Line::from("Create Item".white()),
+                ItemScreenMode::Edit => Line::from("Edit Item".white()),
+                _ => Line::from(""),
+            };
             let centered_area = area.centered(Constraint::Percentage(60), Constraint::Percentage(40));
             // clears out any background in the area before rendering the popup
             frame.render_widget(Clear, centered_area);
@@ -129,7 +136,12 @@ impl Component for ItemMenu {
             let [dialog_title, name_area, value_area, submit_area] = centered_area.layout(&layout);
             let name_label = Block::bordered().title("Item Name");
             let value_label = Block::bordered().title("Item Value");
-            
+            let submit_label = match self.screen_mode {
+                ItemScreenMode::Create => "Create",
+                ItemScreenMode::Edit => "Update",
+                _ => "",
+            };
+
             let name_input = Paragraph::new(self.input_item_name.as_str()).style({
                 if let SelectedItemInput::Name = self.selected_input {
                     Style::default().fg(Color::Yellow)
@@ -146,9 +158,9 @@ impl Component for ItemMenu {
             }).block(value_label);
             let submit_btn = Line::from({
                 if let SelectedItemInput::Submit = self.selected_input {
-                    "Create".yellow().bold()
+                    submit_label.yellow().bold()
                 } else {
-                    "Create".white().bold()
+                    submit_label.white().bold()
                 }
             });
 
@@ -194,6 +206,12 @@ impl Component for ItemMenu {
                             },
                             KeyCode::Char('/') => {
                                 self.screen_mode = ItemScreenMode::Search;
+                                return Ok(None)
+                            },
+                            KeyCode::Char('e') => {
+                                self.screen_mode = ItemScreenMode::Edit;
+                                self.input_item_name = self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone();
+                                self.input_item_value = self.item_info.get(self.list_state.selected().unwrap()).unwrap().content.clone();
                                 return Ok(None)
                             }
                             _ => None,
@@ -286,6 +304,59 @@ impl Component for ItemMenu {
                             },
                             KeyCode::Enter => {
                                 if self.displayed_items.len() != 0 { return Ok(Some(CopyItemContent(self.displayed_items.get(self.list_state.selected().unwrap()).unwrap().content.clone()))) }
+                                return Ok(None)
+                            }
+                            _ => None,
+                        }
+                    },
+                    ItemScreenMode::Edit => {
+                        match key_event.code {
+                            KeyCode::Tab => {
+                                for (i, _) in SelectedItemInput::INPUT_OBJECTS.iter().enumerate() {
+                                    if self.selected_input == SelectedItemInput::INPUT_OBJECTS[i] {
+                                        if i == SelectedItemInput::INPUT_OBJECTS.len() - 1 {
+                                            self.selected_input = SelectedItemInput::INPUT_OBJECTS[0].clone();
+                                            return Ok(None)
+                                        } else {
+                                            self.selected_input = SelectedItemInput::INPUT_OBJECTS[i+1].clone();
+                                            return Ok(None)
+                                        }
+                                        
+                                    }
+                                }
+                                return Ok(None);
+                            },
+                            KeyCode::Char(anychar) => {
+                                match self.selected_input {
+                                    SelectedItemInput::Name => self.input_item_name.push(anychar),
+                                    SelectedItemInput::Value => self.input_item_value.push(anychar),
+                                    _ => return Ok(None)
+                                }
+                                return Ok(None)
+                            },
+                            KeyCode::Esc => {
+                                self.screen_mode = ItemScreenMode::Query;
+                                self.clear_inputs();
+                                return Ok(Some(crate::tui::Action::GetItems(self.vault_id)))
+                            },
+                            KeyCode::Backspace => {
+                                match self.selected_input {
+                                    SelectedItemInput::Name => {
+                                        self.input_item_name.pop();
+                                        return Ok(None)
+                                    },
+                                    SelectedItemInput::Value => {
+                                        self.input_item_value.pop();
+                                        return Ok(None)
+                                    },
+                                    _ => return Ok(None)
+                                }
+                            },
+                            KeyCode::Enter => {
+                                if let SelectedItemInput::Submit = self.selected_input {
+                                    self.screen_mode = ItemScreenMode::Query;
+                                    return Ok(Some(crate::tui::Action::EditItem(self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone(), self.input_item_name.clone(), self.input_item_value.clone())))
+                                }
                                 return Ok(None)
                             }
                             _ => None,
