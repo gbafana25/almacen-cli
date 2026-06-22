@@ -88,6 +88,9 @@ impl Component for RemoteSourceMenu {
                             KeyCode::Esc => {
                                 return Ok(Some(crate::tui::Action::GetVaults))
                             },
+                            KeyCode::Enter => {
+                                return Ok(Some(crate::tui::Action::SwitchRemote(self.remote_info.get(self.list_state.selected().unwrap()).unwrap().name.clone())))
+                            }
                             _ => None,
                         }
                     },

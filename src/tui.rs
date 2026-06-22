@@ -2,7 +2,7 @@ use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, set_current_remote, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
@@ -36,6 +36,7 @@ pub enum Action {
     CreateItem(String, String, Uuid),
     EditItem(String, String, String),
     GetRemotes,
+    SwitchRemote(String),
     Exit,
 }
 
@@ -148,6 +149,19 @@ impl<'a> Tui<'a> {
                 }
                 self.current_screen = Menu::Remotes;
                 self.remote_source_menu.update(&ActionResponse::SyncRemotes(remote_vec, self.apiclient.remote_config.clone()))?;
+            },
+            Action::SwitchRemote(remote_name) => {
+                self.config.get_remote_configs()?;
+                self.config.get_password()?;
+                let config = self.config.client_state.remote_configs.get(&remote_name).unwrap().clone();
+                set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, self.apiclient, self.config).await.expect("Unable to switch to remote");
+                self.config.set_active_remote(remote_name.to_string())?;
+                get_all_remotes(self.config).expect("Unable to fetch remote sources");
+                let mut remote_vec = vec![];
+                for r in self.config.client_state.remote_configs.clone() {
+                    remote_vec.push(r.1);
+                }
+                self.remote_source_menu.current_remote = self.apiclient.remote_config.clone();
             },
         }
         Ok(())
