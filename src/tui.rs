@@ -124,6 +124,7 @@ impl<'a> Tui<'a> {
             Action::Exit => self.exit = true,
             Action::CreateVault(vault_name) => {
                 create_vault(self.config, &vault_name, self.apiclient).await?;
+                self.vault_menu.input_value.clear();
             },
             Action::EditVault(new_vault_name, current_vault_name) => {
                 let _ = get_vaults(self.config, self.apiclient).await;
@@ -154,7 +155,7 @@ impl<'a> Tui<'a> {
                 self.config.get_remote_configs()?;
                 self.config.get_password()?;
                 let config = self.config.client_state.remote_configs.get(&remote_name).unwrap().clone();
-                set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, self.apiclient, self.config).await.expect("Unable to switch to remote");
+                set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, self.apiclient).await.expect("Unable to switch to remote");
                 self.config.set_active_remote(remote_name.to_string())?;
                 get_all_remotes(self.config).expect("Unable to fetch remote sources");
                 let mut remote_vec = vec![];

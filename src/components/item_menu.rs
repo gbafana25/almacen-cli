@@ -209,9 +209,12 @@ impl Component for ItemMenu {
                                 return Ok(None)
                             },
                             KeyCode::Char('e') => {
-                                self.screen_mode = ItemScreenMode::Edit;
-                                self.input_item_name = self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone();
-                                self.input_item_value = self.item_info.get(self.list_state.selected().unwrap()).unwrap().content.clone();
+                                if self.displayed_items.len() > 0 {
+                                    self.screen_mode = ItemScreenMode::Edit;
+                                    self.selected_input = SelectedItemInput::Name;
+                                    self.input_item_name = self.item_info.get(self.list_state.selected().unwrap_or(0)).unwrap().name.clone();
+                                    self.input_item_value = self.item_info.get(self.list_state.selected().unwrap_or(0)).unwrap().content.clone();
+                                }
                                 return Ok(None)
                             }
                             _ => None,

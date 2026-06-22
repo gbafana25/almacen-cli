@@ -193,8 +193,12 @@ impl Component for VaultMenu {
                                 return Ok(None)
                             },
                             KeyCode::Char('e') => {
-                                self.screen_mode = VaultScreenMode::Edit;
-                                self.input_value = self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_name.clone();
+                                if self.displayed_vaults.len() > 0 {
+                                    self.screen_mode = VaultScreenMode::Edit;
+                                    self.selected_input = SelectedItemInput::Name;
+                                    self.input_value = self.vault_info.get(self.list_state.selected().unwrap_or(0)).unwrap().vault_name.clone();
+                                }
+                                
                                 return Ok(None)
                             }
                             _ => None,
@@ -220,7 +224,6 @@ impl Component for VaultMenu {
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
                                     self.screen_mode = VaultScreenMode::Query;
-                                    self.input_value.clear();
                                     return Ok(Some(Action::CreateVault(self.input_value.clone())))
                                 }
                                 return Ok(None)

@@ -168,14 +168,14 @@ async fn main() {
             let _ = app.get_remote_configs();
             let _ = app.get_password();
             let config = app.client_state.remote_configs.get(remote_name).unwrap().clone();
-            set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await.expect("Unable to switch to remote");
+            set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient).await.expect("Unable to switch to remote");
             let _ = app.set_active_remote(remote_name.to_string()).expect("Unable to set active remote");
         },
         Actions::SyncVault { remote1, remote2, vault_name } => {
             let _ = app.get_remote_configs();
             let _ = app.get_password();
             let config = app.client_state.remote_configs.get(remote1).unwrap().clone();
-            set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await.unwrap();
+            set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient).await.unwrap();
      
                 let _ = app.set_active_remote(remote1.to_string());
                 // get all vault items
@@ -191,7 +191,7 @@ async fn main() {
                         let _ = app.get_remote_configs();
                         let _ = app.get_password();
                         let config = app.client_state.remote_configs.get(remote2).unwrap().clone();
-                        set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient, &mut app).await.expect("Unable to switch to remote");
+                        set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient).await.expect("Unable to switch to remote");
                         let _ = app.set_active_remote(remote2.to_string()).expect("Unable to set active remote");
 
                         // create a new vault on second remote
