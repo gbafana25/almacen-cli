@@ -13,7 +13,7 @@ pub struct LoginResponse {
 
 #[derive(Serialize, Deserialize)]
 pub struct LoginRequest {
-    pub id: Uuid,
+    pub email: String,
     pub password: String,
 }
 

@@ -49,6 +49,7 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
                     Ok(resp) => {
                         println!("Account created, user id: {}", resp.id);
                         let _ = app.set_user_id(resp.id);
+                        let _ = app.set_user_email(&resp.email);
                         let _ = app.set_account_key(enc_account_key);
                     },
                     Err(e) => {
@@ -61,7 +62,7 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
 
 }
 
-pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
+pub async fn login(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     app.get_shared_secret()?;
     app.get_salt()?;
     app.get_user_id()?;
@@ -69,7 +70,7 @@ pub async fn login(app: &mut AppConfig, password: &str, apiclient: &mut ApiClien
 
     match derive_kek(&password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt.to_vec()) {
         Ok(_hash) => {
-            let login_req = LoginRequest { id: app.client_state.auth_state.user_id, password: String::from(password)};
+            let login_req = LoginRequest { email: String::from(email), password: String::from(password)};
                 
             match apiclient.login(login_req).await {
                 Ok(_resp) => {

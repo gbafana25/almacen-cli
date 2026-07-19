@@ -20,6 +20,7 @@ pub struct AuthState {
     pub account_key: EncryptedItem,
     pub salt: Arc<Vec<u8>>,
     pub user_id: Uuid,
+    pub user_email: Arc<String>,
     pub device_id: Uuid,
     pub shared_secret: Arc<Vec<u8>>,
     pub jwt: Arc<String>,
@@ -64,7 +65,8 @@ impl AuthState {
         Ok(AuthState { 
             account_key: EncryptedItem { ciphertext: Arc::new(String::from("")), nonce: Arc::new(String::from("")) }, 
             salt: Arc::new(vec![]), 
-            user_id: Uuid::new_v4(), 
+            user_id: Uuid::new_v4(),
+            user_email: Arc::new(String::from("")), 
             device_id: Uuid::new_v4(), 
             shared_secret: Arc::new(vec![]),
             jwt: Arc::new(String::from("")),
@@ -170,6 +172,22 @@ impl AppConfig {
 
     pub fn set_user_id(&self, user_id: Uuid) -> anyhow::Result<()> {
         self.write_string_value("user_id", &user_id.to_string())?;
+        Ok(())
+    }
+
+    pub fn get_user_email(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.user_email = Arc::from(self.read_value("user_email")?);
+        Ok(())
+    }
+
+    pub fn set_user_email(&mut self, user_email: &str) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert("user_email", user_email)?;
+        }
+        write_txn.commit()?;
+        self.client_state.auth_state.user_email = Arc::from(user_email.to_string());
         Ok(())
     }
 

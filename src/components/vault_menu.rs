@@ -224,7 +224,6 @@ impl Component for VaultMenu {
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
                                     if !self.input_value.is_empty() {
-                                        println!("{:?}", self.input_value);
                                         self.screen_mode = VaultScreenMode::Query;
                                         return Ok(Some(vec![Action::CreateVault(self.input_value.clone()), Action::GetVaults]))
                                     }

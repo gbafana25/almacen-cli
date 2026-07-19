@@ -22,8 +22,8 @@ struct Args {
 
 #[derive(Subcommand, Debug)]
 enum Actions {
-    Signup { username: String, password: String },
-    Login { password: String },
+    Signup { email: String, password: String },
+    Login { email: String, password: String },
     CreateVault { vault_name: String },
     GetVaults,
     UpdateVault { new_vault_name: String, current_vault_name: String },
@@ -62,13 +62,13 @@ async fn main() {
     let mut apiclient = ApiClient::new(active_remote_config.base_url, active_remote_config.name, Some(app.client_state.auth_state.jwt.to_string())).unwrap();
 
     match &args.action {
-        Actions::Signup { username, password } => {
-            signup(&mut app, username, &password, &mut apiclient).await;
-            let _ = login(&mut app, &password, &mut apiclient).await;
+        Actions::Signup { email, password } => {
+            signup(&mut app, &email, &password, &mut apiclient).await;
+            let _ = login(&mut app, &email, &password, &mut apiclient).await;
             let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
         },
-        Actions::Login { password } => {
-            login(&mut app, password, &mut apiclient).await.expect("Error logging in");
+        Actions::Login { email, password } => {
+            login(&mut app, email, password, &mut apiclient).await.expect("Error logging in");
             let _ = get_devices(&mut app, &mut apiclient).await;
             println!("Device: {}", app.client_state.auth_state.device_id);
                
