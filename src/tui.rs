@@ -88,82 +88,85 @@ impl<'a> Tui<'a> {
         Ok(())
     }
 
-    async fn handle_action(&mut self, action: Action) -> anyhow::Result<()> {
-        match action {
-            Action::GetVaults => {
-                let mut vaults: Vec<Vault> = vec![];
-                match get_vaults(self.config, self.apiclient).await {
-                    Ok(_vaults) => {
-                        for (_index, v) in self.config.client_state.vaults.iter().enumerate() {
-                            vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] });
-                        }
-                    },
-                    Err(e) => println!("{}", e)
+    async fn handle_action(&mut self, actions: Vec<Action>) -> anyhow::Result<()> {
+        for action in actions {
+        
+            match action {
+                Action::GetVaults => {
+                    let mut vaults: Vec<Vault> = vec![];
+                    match get_vaults(self.config, self.apiclient).await {
+                        Ok(_vaults) => {
+                            for (_index, v) in self.config.client_state.vaults.iter().enumerate() {
+                                vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] });
+                            }
+                        },
+                        Err(e) => println!("{}", e)
+                    }
+                    self.current_screen = Menu::Vaults;
+                    self.vault_menu.screen_mode = crate::components::vault_menu::VaultScreenMode::Query;
+                    self.vault_menu.search_input.clear();
+                    self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
+                    
+                },
+                Action::GetItems(vault_id) => {
+                    let mut items: Vec<DecryptedVaultItem> = vec![];
+                    match get_vault_items(self.config, &vault_id, self.apiclient).await {
+                        Ok(_items) => {
+                            for v in _items {
+                                items.push(DecryptedVaultItem { id: v.id, name: v.name, content: v.content });
+                            }
+                        },
+                        Err(e) => println!("{}", e)
+                    }
+                    self.current_screen = Menu::Items;
+                    self.item_menu.update(&ActionResponse::SyncItems(items, vault_id))?;
+                    return Ok(())
+                    
+                },
+                Action::Exit => self.exit = true,
+                Action::CreateVault(vault_name) => {
+                    create_vault(self.config, &vault_name, self.apiclient).await?;
+                    self.vault_menu.input_value.clear();
+                },
+                Action::EditVault(new_vault_name, current_vault_name) => {
+                    let _ = get_vaults(self.config, self.apiclient).await;
+                    let vault_to_edit = self.config.client_state.vaults.get(&current_vault_name).unwrap().clone();
+                    let _ = update_vault(self.config, &new_vault_name, vault_to_edit.to_owned(), self.apiclient).await;
+                },
+                Action::CopyItemName(name) => self.clipboard.copy_to_clipboard(&name)?,
+                Action::CopyItemContent(content) => self.clipboard.copy_to_clipboard(&content)?,
+                Action::CreateItem(name, content, vault_id) => {
+                    create_vault_item(self.config, &vault_id, &name, &content, self.apiclient).await?;
+                },
+                Action::EditItem(old_secret_name, new_secret_name, new_secret_content) => {
+                    let _ = self.config.get_item_ids();
+                    let current_vault_item_id = self.config.client_state.item_ids.get(&old_secret_name).unwrap().clone();
+                    let item_to_update = get_vault_item(self.config, &current_vault_item_id, self.apiclient).await.unwrap();
+                    let _ = update_vault_item(self.config, item_to_update.id, &new_secret_name, &new_secret_content, self.apiclient).await.unwrap();
+                },
+                Action::GetRemotes => {
+                    get_all_remotes(self.config).expect("Unable to fetch remote sources");
+                    let mut remote_vec = vec![];
+                    for r in self.config.client_state.remote_configs.clone() {
+                        remote_vec.push(r.1);
+                    }
+                    self.current_screen = Menu::Remotes;
+                    self.remote_source_menu.update(&ActionResponse::SyncRemotes(remote_vec, self.apiclient.remote_config.clone()))?;
+                },
+                Action::SwitchRemote(remote_name) => {
+                    self.config.get_remote_configs()?;
+                    self.config.get_password()?;
+                    let config = self.config.client_state.remote_configs.get(&remote_name).unwrap().clone();
+                    set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, self.apiclient).await.expect("Unable to switch to remote");
+                    self.config.set_active_remote(remote_name.to_string())?;
+                    get_all_remotes(self.config).expect("Unable to fetch remote sources");
+                    let mut remote_vec = vec![];
+                    for r in self.config.client_state.remote_configs.clone() {
+                        remote_vec.push(r.1);
+                    }
+                    self.remote_source_menu.current_remote = self.apiclient.remote_config.clone();
                 }
-                self.current_screen = Menu::Vaults;
-                self.vault_menu.screen_mode = crate::components::vault_menu::VaultScreenMode::Query;
-                self.vault_menu.search_input.clear();
-                self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
-                
-            },
-            Action::GetItems(vault_id) => {
-                let mut items: Vec<DecryptedVaultItem> = vec![];
-                match get_vault_items(self.config, &vault_id, self.apiclient).await {
-                    Ok(_items) => {
-                        for v in _items {
-                            items.push(DecryptedVaultItem { id: v.id, name: v.name, content: v.content });
-                        }
-                    },
-                    Err(e) => println!("{}", e)
-                }
-                self.current_screen = Menu::Items;
-                self.item_menu.update(&ActionResponse::SyncItems(items, vault_id))?;
-                return Ok(())
-                
-            },
-            Action::Exit => self.exit = true,
-            Action::CreateVault(vault_name) => {
-                create_vault(self.config, &vault_name, self.apiclient).await?;
-                self.vault_menu.input_value.clear();
-            },
-            Action::EditVault(new_vault_name, current_vault_name) => {
-                let _ = get_vaults(self.config, self.apiclient).await;
-                let vault_to_edit = self.config.client_state.vaults.get(&current_vault_name).unwrap().clone();
-                let _ = update_vault(self.config, &new_vault_name, vault_to_edit.to_owned(), self.apiclient).await;
-            },
-            Action::CopyItemName(name) => self.clipboard.copy_to_clipboard(&name)?,
-            Action::CopyItemContent(content) => self.clipboard.copy_to_clipboard(&content)?,
-            Action::CreateItem(name, content, vault_id) => {
-                create_vault_item(self.config, &vault_id, &name, &content, self.apiclient).await?;
-            },
-            Action::EditItem(old_secret_name, new_secret_name, new_secret_content) => {
-                let _ = self.config.get_item_ids();
-                let current_vault_item_id = self.config.client_state.item_ids.get(&old_secret_name).unwrap().clone();
-                let item_to_update = get_vault_item(self.config, &current_vault_item_id, self.apiclient).await.unwrap();
-                let _ = update_vault_item(self.config, item_to_update.id, &new_secret_name, &new_secret_content, self.apiclient).await.unwrap();
-            },
-            Action::GetRemotes => {
-                get_all_remotes(self.config).expect("Unable to fetch remote sources");
-                let mut remote_vec = vec![];
-                for r in self.config.client_state.remote_configs.clone() {
-                    remote_vec.push(r.1);
-                }
-                self.current_screen = Menu::Remotes;
-                self.remote_source_menu.update(&ActionResponse::SyncRemotes(remote_vec, self.apiclient.remote_config.clone()))?;
-            },
-            Action::SwitchRemote(remote_name) => {
-                self.config.get_remote_configs()?;
-                self.config.get_password()?;
-                let config = self.config.client_state.remote_configs.get(&remote_name).unwrap().clone();
-                set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, self.apiclient).await.expect("Unable to switch to remote");
-                self.config.set_active_remote(remote_name.to_string())?;
-                get_all_remotes(self.config).expect("Unable to fetch remote sources");
-                let mut remote_vec = vec![];
-                for r in self.config.client_state.remote_configs.clone() {
-                    remote_vec.push(r.1);
-                }
-                self.remote_source_menu.current_remote = self.apiclient.remote_config.clone();
-            },
+            }
         }
         Ok(())
     }

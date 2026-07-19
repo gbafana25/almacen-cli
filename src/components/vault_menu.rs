@@ -80,7 +80,7 @@ impl Component for VaultMenu {
             "<c>: ".into(),
             "create vault ".blue().bold(),
             "<e> ".into(),
-            "edit selected value".blue().bold(),
+            "edit selected value ".blue().bold(),
             "<r>: ".into(),
             "refresh ".blue().bold(),
             "<s>: ".into(),
@@ -148,14 +148,14 @@ impl Component for VaultMenu {
         Ok(())
     }
 
-    fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<Action>> {
+    fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<Vec<Action>>> {
         let action = match event {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
                 match self.screen_mode {
                     VaultScreenMode::Query => {
                         match key_event.code {
-                            KeyCode::Char('v') => return Ok(Some(Action::GetVaults)),
-                            KeyCode::Char('q') => return Ok(Some(Action::Exit)),
+                            KeyCode::Char('v') => return Ok(Some(vec![Action::GetVaults])),
+                            KeyCode::Char('q') => return Ok(Some(vec![Action::Exit])),
                             KeyCode::Char('j') => {
                                 self.down();
                                 return Ok(None);
@@ -179,14 +179,14 @@ impl Component for VaultMenu {
                                 return Ok(None)
                             },
                             KeyCode::Enter => {
-                                return Ok(Some(Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)))
+                                return Ok(Some(vec![Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)]))
                             },
                             KeyCode::Char('s') => {
-                                return Ok(Some(Action::GetRemotes))
+                                return Ok(Some(vec![Action::GetRemotes]))
                             }
                             KeyCode::Char('r') => {
                                 self.screen_mode = VaultScreenMode::Query;
-                                return Ok(Some(Action::GetVaults));
+                                return Ok(Some(vec![Action::GetVaults]));
                             },
                             KeyCode::Char('/') => {
                                 self.screen_mode = VaultScreenMode::Search;
@@ -223,8 +223,11 @@ impl Component for VaultMenu {
                             },
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
-                                    self.screen_mode = VaultScreenMode::Query;
-                                    return Ok(Some(Action::CreateVault(self.input_value.clone())))
+                                    if !self.input_value.is_empty() {
+                                        println!("{:?}", self.input_value);
+                                        self.screen_mode = VaultScreenMode::Query;
+                                        return Ok(Some(vec![Action::CreateVault(self.input_value.clone()), Action::GetVaults]))
+                                    }
                                 }
                                 return Ok(None)
                                 
@@ -254,17 +257,17 @@ impl Component for VaultMenu {
                                     self.displayed_vaults = self.vault_info.clone();
                                     self.displayed_vaults.retain(|v| v.vault_name.contains(&self.search_input));
                                 } else {
-                                    return Ok(Some(Action::GetVaults))
+                                    return Ok(Some(vec![Action::GetVaults]))
                                 }
                                 return Ok(None)
                             },
                             KeyCode::Esc => {
                                 self.search_input.clear();
                                 self.screen_mode = VaultScreenMode::Query;
-                                return Ok(Some(Action::GetVaults))
+                                return Ok(Some(vec![Action::GetVaults]))
                             },
                             KeyCode::Enter => {
-                                return Ok(Some(Action::GetItems(self.displayed_vaults.get(self.list_state.selected().unwrap()).unwrap().vault_id)))
+                                return Ok(Some(vec![Action::GetItems(self.displayed_vaults.get(self.list_state.selected().unwrap()).unwrap().vault_id)]))
                             },
                             KeyCode::Up => {
                                 self.up();
@@ -304,8 +307,10 @@ impl Component for VaultMenu {
                             },
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
-                                    self.screen_mode = VaultScreenMode::Query;
-                                    return Ok(Some(Action::EditVault(self.input_value.clone(), self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_name.clone())))
+                                    if !self.input_value.is_empty() {
+                                        self.screen_mode = VaultScreenMode::Query;
+                                        return Ok(Some(vec![Action::EditVault(self.input_value.clone(), self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_name.clone()), Action::GetVaults]))
+                                    }
                                 }
                                 return Ok(None)
                             }

@@ -172,7 +172,7 @@ impl Component for ItemMenu {
         Ok(())
     }
 
-    fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<crate::tui::Action>> {
+    fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<Vec<crate::tui::Action>>> {
         let action = match event {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
                 match self.screen_mode {
@@ -187,13 +187,13 @@ impl Component for ItemMenu {
                                 return Ok(None);
                             },
                             KeyCode::Esc => {
-                                return Ok(Some(crate::tui::Action::GetVaults));
+                                return Ok(Some(vec![crate::tui::Action::GetVaults]));
                             },
                             KeyCode::Char('d') => {
-                                return Ok(Some(CopyItemName(self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone())))
+                                return Ok(Some(vec![CopyItemName(self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone())]))
                             },
                             KeyCode::Char('f') => {
-                                return Ok(Some(CopyItemContent(self.item_info.get(self.list_state.selected().unwrap()).unwrap().content.clone())))
+                                return Ok(Some(vec![CopyItemContent(self.item_info.get(self.list_state.selected().unwrap()).unwrap().content.clone())]))
                             },
                             KeyCode::Char('c') => {
                                 self.screen_mode = ItemScreenMode::Create;
@@ -202,7 +202,7 @@ impl Component for ItemMenu {
                             },
                             KeyCode::Char('r') => {
                                 self.screen_mode = ItemScreenMode::Query;
-                                return Ok(Some(crate::tui::Action::GetItems(self.vault_id)));
+                                return Ok(Some(vec![crate::tui::Action::GetItems(self.vault_id)]));
                             },
                             KeyCode::Char('/') => {
                                 self.screen_mode = ItemScreenMode::Search;
@@ -248,7 +248,7 @@ impl Component for ItemMenu {
                             KeyCode::Esc => {
                                 self.screen_mode = ItemScreenMode::Query;
                                 self.clear_inputs();
-                                return Ok(Some(crate::tui::Action::GetItems(self.vault_id)))
+                                return Ok(Some(vec![crate::tui::Action::GetItems(self.vault_id)]))
                             },
                             KeyCode::Backspace => {
                                 match self.selected_input {
@@ -265,8 +265,10 @@ impl Component for ItemMenu {
                             },
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
-                                    self.screen_mode = ItemScreenMode::Query;
-                                    return Ok(Some(crate::tui::Action::CreateItem(self.input_item_name.clone(), self.input_item_value.clone(), self.vault_id)));
+                                    if !self.input_item_name.is_empty() || !self.input_item_value.is_empty() {
+                                        self.screen_mode = ItemScreenMode::Query;
+                                        return Ok(Some(vec![crate::tui::Action::CreateItem(self.input_item_name.clone(), self.input_item_value.clone(), self.vault_id), crate::tui::Action::GetItems(self.vault_id)]));
+                                    }
                                 }
                                 return Ok(None)
                                 
@@ -288,14 +290,14 @@ impl Component for ItemMenu {
                                     self.displayed_items = self.item_info.clone();
                                     self.displayed_items.retain(|i| i.name.contains(&self.search_input));
                                 } else {
-                                    return Ok(Some(crate::tui::Action::GetItems(self.vault_id)));
+                                    return Ok(Some(vec![crate::tui::Action::GetItems(self.vault_id)]));
                                 }
                                 return Ok(None)
                             }
                             KeyCode::Esc => {
                                 self.screen_mode = ItemScreenMode::Query;
                                 self.search_input.clear();
-                                return Ok(Some(crate::tui::Action::GetItems(self.vault_id)))
+                                return Ok(Some(vec![crate::tui::Action::GetItems(self.vault_id)]))
                             },
                             KeyCode::Up => {
                                 self.up();
@@ -306,7 +308,7 @@ impl Component for ItemMenu {
                                 return Ok(None)
                             },
                             KeyCode::Enter => {
-                                if self.displayed_items.len() != 0 { return Ok(Some(CopyItemContent(self.displayed_items.get(self.list_state.selected().unwrap()).unwrap().content.clone()))) }
+                                if self.displayed_items.len() != 0 { return Ok(Some(vec![CopyItemContent(self.displayed_items.get(self.list_state.selected().unwrap()).unwrap().content.clone())])) }
                                 return Ok(None)
                             }
                             _ => None,
@@ -340,7 +342,7 @@ impl Component for ItemMenu {
                             KeyCode::Esc => {
                                 self.screen_mode = ItemScreenMode::Query;
                                 self.clear_inputs();
-                                return Ok(Some(crate::tui::Action::GetItems(self.vault_id)))
+                                return Ok(Some(vec![crate::tui::Action::GetItems(self.vault_id)]))
                             },
                             KeyCode::Backspace => {
                                 match self.selected_input {
@@ -357,8 +359,10 @@ impl Component for ItemMenu {
                             },
                             KeyCode::Enter => {
                                 if let SelectedItemInput::Submit = self.selected_input {
-                                    self.screen_mode = ItemScreenMode::Query;
-                                    return Ok(Some(crate::tui::Action::EditItem(self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone(), self.input_item_name.clone(), self.input_item_value.clone())))
+                                    if !self.input_item_name.is_empty() || !self.input_item_value.is_empty() {
+                                        self.screen_mode = ItemScreenMode::Query;
+                                        return Ok(Some(vec![crate::tui::Action::EditItem(self.item_info.get(self.list_state.selected().unwrap()).unwrap().name.clone(), self.input_item_name.clone(), self.input_item_value.clone()), crate::tui::Action::GetItems(self.vault_id)]))
+                                    }
                                 }
                                 return Ok(None)
                             }

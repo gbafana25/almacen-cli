@@ -71,7 +71,7 @@ impl Component for RemoteSourceMenu {
         Ok(())
     }
 
-    fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<crate::tui::Action>> {
+    fn handle_events(&mut self, event: ratatui::crossterm::event::Event) -> anyhow::Result<Option<Vec<crate::tui::Action>>> {
         let action = match event {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
                 match self.current_screen {
@@ -86,10 +86,10 @@ impl Component for RemoteSourceMenu {
                                 return Ok(None);
                             },
                             KeyCode::Esc => {
-                                return Ok(Some(crate::tui::Action::GetVaults))
+                                return Ok(Some(vec![crate::tui::Action::GetVaults]))
                             },
                             KeyCode::Enter => {
-                                return Ok(Some(crate::tui::Action::SwitchRemote(self.remote_info.get(self.list_state.selected().unwrap()).unwrap().name.clone())))
+                                return Ok(Some(vec![crate::tui::Action::SwitchRemote(self.remote_info.get(self.list_state.selected().unwrap()).unwrap().name.clone())]))
                             }
                             _ => None,
                         }
