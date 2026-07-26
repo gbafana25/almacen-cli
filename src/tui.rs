@@ -2,7 +2,7 @@ use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, set_current_remote, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
@@ -37,6 +37,7 @@ pub enum Action {
     EditItem(String, String, String),
     GetRemotes,
     SwitchRemote(String),
+    Login,
     Exit,
 }
 
@@ -52,6 +53,10 @@ impl<'a> Tui<'a> {
     }
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
+        self.handle_action(vec![Action::GetVaults]).await.unwrap();
+        terminal.draw( | frame | {
+            let _ = self.vault_menu.draw(frame, frame.area());
+        })?;
         while !self.exit {
             self.handle_events().await?;
             terminal.draw(|frame| {
@@ -153,6 +158,13 @@ impl<'a> Tui<'a> {
                     self.current_screen = Menu::Remotes;
                     self.remote_source_menu.update(&ActionResponse::SyncRemotes(remote_vec, self.apiclient.remote_config.clone()))?;
                 },
+                Action::Login => {
+                    let _ = self.config.get_user_email();
+                    let _ = self.config.get_password();
+                    let email = self.config.client_state.auth_state.user_email.clone();
+                    let password = self.config.client_state.auth_state.password.clone();
+                    login(self.config, &email, &password, self.apiclient).await.expect("Error logging in");
+                }
                 Action::SwitchRemote(remote_name) => {
                     self.config.get_remote_configs()?;
                     self.config.get_password()?;

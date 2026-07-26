@@ -87,6 +87,9 @@ impl Component for ItemMenu {
             self.item_info = items.to_vec();
             self.displayed_items = items.to_vec();
             self.vault_id = *vault_id;
+            if self.displayed_items.len() > 0 {
+                self.list_state.select(Some(0));
+            }
         }
         Ok(())
     }

@@ -54,6 +54,9 @@ impl Component for RemoteSourceMenu {
         if let ActionResponse::SyncRemotes(remote_vec, current_remote) = message {
             self.remote_info = remote_vec.to_vec();
             self.current_remote = current_remote.clone();
+            if self.remote_info.len() > 0 {
+                self.list_state.select(Some(0));
+            }
         }
         Ok(())
     }

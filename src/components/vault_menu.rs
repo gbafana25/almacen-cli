@@ -67,6 +67,9 @@ impl Component for VaultMenu {
         if let ActionResponse::SyncVaults(updated_vaults) = message {
             self.vault_info = updated_vaults.to_vec();
             self.displayed_vaults = updated_vaults.to_vec();
+            if self.displayed_vaults.len() > 0 {
+                self.list_state.select(Some(0));
+            }
         }
         Ok(())
     }
@@ -76,13 +79,13 @@ impl Component for VaultMenu {
         let title = Line::from("Almacen Password Manager - Vaults".bold());
         let instructions = Line::from(vec![
             "<v>: ".into(),
-            "get vaults ".blue().bold(),
+            "fetch ".blue().bold(),
             "<c>: ".into(),
-            "create vault ".blue().bold(),
+            "create ".blue().bold(),
             "<e> ".into(),
-            "edit selected value ".blue().bold(),
-            "<r>: ".into(),
-            "refresh ".blue().bold(),
+            "rename ".blue().bold(),
+            "<l>: ".into(),
+            "login ".blue().bold(),
             "<s>: ".into(),
             "remote sources ".blue().bold(),
             "<q>: ".into(),
@@ -154,7 +157,10 @@ impl Component for VaultMenu {
                 match self.screen_mode {
                     VaultScreenMode::Query => {
                         match key_event.code {
-                            KeyCode::Char('v') => return Ok(Some(vec![Action::GetVaults])),
+                            KeyCode::Char('v') => {
+                                self.screen_mode = VaultScreenMode::Query;
+                                return Ok(Some(vec![Action::GetVaults]));
+                            },
                             KeyCode::Char('q') => return Ok(Some(vec![Action::Exit])),
                             KeyCode::Char('j') => {
                                 self.down();
@@ -178,16 +184,15 @@ impl Component for VaultMenu {
                                 self.input_value.clear();
                                 return Ok(None)
                             },
+                            KeyCode::Char('l') => {
+                                return Ok(Some(vec![Action::Login]))
+                            },
                             KeyCode::Enter => {
                                 return Ok(Some(vec![Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)]))
                             },
                             KeyCode::Char('s') => {
                                 return Ok(Some(vec![Action::GetRemotes]))
                             }
-                            KeyCode::Char('r') => {
-                                self.screen_mode = VaultScreenMode::Query;
-                                return Ok(Some(vec![Action::GetVaults]));
-                            },
                             KeyCode::Char('/') => {
                                 self.screen_mode = VaultScreenMode::Search;
                                 return Ok(None)
