@@ -2,7 +2,7 @@ use std::sync::Arc;
 use base64::prelude::*;
 use uuid::Uuid;
 
-use crate::{api::{ApiClient, RemoteConfig}, encryption::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest}}, storage::{AppConfig, Vault}};
+use crate::{api::{ApiClient, RemoteConfig}, encryption::{aes_decrypt, aes_encrypt, derive_kek, generate_account_key, generate_salt, generate_secret_key}, models::{device::{CreateDeviceRequest, DeviceResponse}, user::{LoginRequest, SignupRequest}, vault::{CreateVaultRequest, EditVaultRequest, VaultResponse}, vault_item::{CreateVaultItemRequest, EditVaultItemRequest}}, storage::{AppConfig, EncryptedItem, Vault}};
 
 #[derive(Clone, Debug)]
 pub struct DecryptedVaultItem {
@@ -63,30 +63,36 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
 }
 
 pub async fn login(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
-    app.get_shared_secret()?;
-    app.get_salt()?;
-    app.get_user_id()?;
-    app.get_account_key()?;
+    let login_req = LoginRequest { email: String::from(email), password: String::from(password)};
 
-    match derive_kek(&password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt.to_vec()) {
-        Ok(_hash) => {
-            let login_req = LoginRequest { email: String::from(email), password: String::from(password)};
-                
-            match apiclient.login(login_req).await {
-                Ok(_resp) => {
-                    let jwt = _resp.jwt.clone();
-                    app.set_password(password)?;
-                    let config_name = app.get_active_remote().unwrap_or(String::from("local"));
-                    let mut active_config: RemoteConfig = app.client_state.remote_configs.get(&config_name).unwrap().clone();
-                    active_config.jwt = jwt;
-                    app.client_state.remote_configs.insert(config_name, active_config.clone());
-                    let _ = app.set_remote_config();
+    match apiclient.login(login_req).await {
+        Ok(_resp) => {
+            let jwt = _resp.jwt.clone();
+            app.set_user_email(email)?;
+            app.set_password(password)?;
+            app.set_salt(BASE64_STANDARD.decode(_resp.salt)?)?;
+            app.set_account_key(EncryptedItem { ciphertext: Arc::new(_resp.account_key), nonce: Arc::new(_resp.acct_key_nonce) })?;
+            app.set_user_id(_resp.id)?;
+            let config_name = app.get_active_remote().unwrap_or(String::from("local"));
+            let mut active_config: RemoteConfig = app.client_state.remote_configs.get(&config_name).unwrap().clone();
+            active_config.jwt = jwt;
+            app.client_state.remote_configs.insert(config_name, active_config.clone());
+            let _ = app.set_remote_config();
+            app.get_shared_secret()?;
+            println!("{}", BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec()));
+            app.get_salt()?;
+            app.get_user_id()?;
+            app.get_account_key()?;
+
+            match derive_kek(&password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt.to_vec()) {
+                Ok(_hash) => {
                     Ok(app.set_jwt_token(&_resp.jwt)?)
                 },
-                Err(e) => Err(e.into())
+                Err(e) => Err(e.into()),
             }
+            
         },
-        Err(e) => Err(e)
+        Err(e) => Err(e.into())
     }
 }
 

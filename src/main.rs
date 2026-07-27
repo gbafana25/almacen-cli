@@ -3,6 +3,7 @@ use std::{io::{self, Read}};
 use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::AppConfig, tui::Tui};
 use crate::encryption::generate_password;
 use clap::{Parser, Subcommand};
+use base64::prelude::*;
 
 mod api;
 mod models;
@@ -35,6 +36,8 @@ enum Actions {
     GetRemotes,
     SwitchRemote { remote_name: String },
     SyncVault { remote1: String, remote2: String, vault_name: String },
+    GetSecret,
+    SetSecret { shared_secret: String },
     Tui,
 }
 
@@ -211,6 +214,13 @@ async fn main() {
                     Err(e) => println!("{}", e)
                 }
         },
+        Actions::GetSecret => {
+            qr2term::print_qr(BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec())).expect("Error outputting QR code");
+        },
+        Actions::SetSecret { shared_secret } => {
+            let _ = app.set_shared_secret(shared_secret.as_bytes().to_vec());
+            let _ = app.get_shared_secret();
+        }
         Actions::Tui => {
             let mut terminal = Tui::new(&mut app, &mut apiclient).unwrap();
             let mut term_object = ratatui::init();
