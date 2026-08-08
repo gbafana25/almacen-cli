@@ -4,10 +4,9 @@ use aes_gcm::{
     Aes256Gcm, Key, Nonce, aead::{Aead, AeadCore, KeyInit, OsRng} // Or `Aes128Gcm`
 };
 use argon2::{
-    password_hash::{
+    Algorithm, Argon2, Params, Version, password_hash::{
         PasswordHasher, SaltString
-    },
-    Argon2
+    }
 };
 use rand::prelude::*;
 use base64::prelude::*;
@@ -40,12 +39,23 @@ pub fn generate_password() -> String {
 }
 
 pub fn derive_kek(password: &str, secret_key: &mut Vec<u8>, salt: &Vec<u8>) -> anyhow::Result<String> {
-    let argon2 = Argon2::default();
+    let params = Params::new(
+        4096, // memory in KiB
+        1,    // iterations
+        2,    // parallelism
+        Some(32),
+    ).unwrap();
+
+    let argon2 = Argon2::new(
+        Algorithm::Argon2id,
+        Version::V0x13,
+        params,
+    );
     let mut combined_secret = password.as_bytes().to_vec();
-    combined_secret.append(secret_key);
+    combined_secret.extend_from_slice(secret_key);
     let salt_string = SaltString::encode_b64(salt).unwrap();
-    let hash = argon2.hash_password(&combined_secret, &salt_string).unwrap().hash.unwrap().to_string();
-    Ok(hash)
+    let hash = argon2.hash_password(&combined_secret, &salt_string).unwrap().hash.unwrap();
+    Ok(BASE64_STANDARD.encode(hash.as_bytes().to_vec()))
 }
 
 pub fn aes_encrypt(key: Vec<u8>, plaintext: Vec<u8>) -> anyhow::Result<EncryptedItem, aes_gcm::Error> {

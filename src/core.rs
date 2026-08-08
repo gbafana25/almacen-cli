@@ -41,6 +41,7 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
 
     match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt.to_vec()) {
         Ok(hash) => {
+            println!("hash: {}", hash);
             let account_key = generate_account_key();
                 let enc_account_key = aes_encrypt(hash.as_bytes().to_vec(), account_key).unwrap();
                 let signup_account_key = enc_account_key.clone();
@@ -79,7 +80,7 @@ pub async fn login(app: &mut AppConfig, email: &str, password: &str, apiclient: 
             app.client_state.remote_configs.insert(config_name, active_config.clone());
             let _ = app.set_remote_config();
             app.get_shared_secret()?;
-            println!("{}", BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec()));
+            println!("secret (base64): {}", BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec()));
             app.get_salt()?;
             app.get_user_id()?;
             app.get_account_key()?;
