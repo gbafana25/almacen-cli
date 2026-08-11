@@ -216,6 +216,7 @@ async fn main() {
         },
         Actions::GetSecret => {
             qr2term::print_qr(BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec())).expect("Error outputting QR code");
+            println!("Secret (base64): {}", BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec()));
         },
         Actions::SetSecret { shared_secret } => {
             let _ = app.set_shared_secret(shared_secret.as_bytes().to_vec());
