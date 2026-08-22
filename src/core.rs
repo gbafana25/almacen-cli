@@ -29,35 +29,45 @@ pub fn get_all_remotes(app: &mut AppConfig) -> anyhow::Result<()> {
 }
 
 pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) {
-    let salt = Arc::new(generate_salt());
 
+    // for all generated secrets, check if there is an existing one before generating
     {
         let _ = app.get_shared_secret();
+        let _ = app.get_salt();
         if app.client_state.auth_state.shared_secret.is_empty() {
             let _ = app.set_shared_secret(generate_secret_key());
+            let _ = app.get_shared_secret();
         }
-        let _ = app.set_salt(salt.to_vec());
-        let _ = app.get_salt();
 
+        if app.client_state.auth_state.salt.is_empty() {
+            let salt = Arc::new(generate_salt());
+            let _ = app.set_salt(salt.to_vec());
+            let _ = app.get_salt();
+        }
     }
 
-    match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt.to_vec()) {
+    let salt = app.client_state.auth_state.salt.clone();
+    match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &salt) {
         Ok(hash) => {
-            let account_key = generate_account_key();
-                let enc_account_key = aes_encrypt(hash.as_bytes().to_vec(), account_key).unwrap();
-                let signup_account_key = enc_account_key.clone();
-                let signup_req = SignupRequest { email: String::from(email), password: String::from(password), account_key: signup_account_key.ciphertext.to_string(), acct_key_nonce: signup_account_key.nonce.to_string(), salt: BASE64_STANDARD.encode(salt.to_vec())};
-                match apiclient.signup(signup_req).await {
-                    Ok(resp) => {
-                        println!("Account created, user id: {}", resp.id);
-                        let _ = app.set_user_id(resp.id);
-                        let _ = app.set_user_email(&resp.email);
-                        let _ = app.set_account_key(enc_account_key);
-                    },
-                    Err(e) => {
-                        println!("{}", e)
-                    }
+            let _ = app.get_account_key();
+            if app.client_state.auth_state.account_key.ciphertext.is_empty() {
+                let account_key = generate_account_key();
+                let _ = app.set_account_key(aes_encrypt(hash.as_bytes().to_vec(), account_key).unwrap());
+                let _ = app.get_account_key();
+            }
+            
+            let signup_account_key = &mut app.client_state.auth_state.account_key;
+            let signup_req = SignupRequest { email: String::from(email), password: String::from(password), account_key: signup_account_key.ciphertext.to_string(), acct_key_nonce: signup_account_key.nonce.to_string(), salt: BASE64_STANDARD.encode(salt.to_vec())};
+            match apiclient.signup(signup_req).await {
+                Ok(resp) => {
+                    println!("Account created, user id: {}", resp.id);
+                    let _ = app.set_user_id(resp.id);
+                    let _ = app.set_user_email(&resp.email);
+                },
+                Err(e) => {
+                    println!("{}", e)
                 }
+            }
         },
         Err(e) => println!("{}", e)
     }
