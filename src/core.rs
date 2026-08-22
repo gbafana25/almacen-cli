@@ -32,9 +32,11 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
     let salt = Arc::new(generate_salt());
 
     {
-        let _ = app.set_shared_secret(generate_secret_key());
-        let _ = app.set_salt(salt.to_vec());
         let _ = app.get_shared_secret();
+        if app.client_state.auth_state.shared_secret.is_empty() {
+            let _ = app.set_shared_secret(generate_secret_key());
+        }
+        let _ = app.set_salt(salt.to_vec());
         let _ = app.get_salt();
 
     }
