@@ -32,7 +32,7 @@ enum Actions {
     GetItem { item_name: String, vault_name: String },
     CreateItem { secret_name: String, vault_name: String, #[arg(conflicts_with = "generate")] secret_content: Option<String>, #[arg(long)] generate: bool },
     UpdateItem { old_secret_name: String, new_secret_name: String, new_secret_content: Option<String> },
-    AddRemote { remote_name: String, url: String, port: Option<String> },
+    AddRemote { remote_name: String, url: String },
     GetRemotes,
     SwitchRemote { remote_name: String },
     SyncVault { remote1: String, remote2: String, vault_name: String },
@@ -144,9 +144,9 @@ async fn main() {
             }
             
         },
-        Actions::AddRemote { remote_name, url, port } => {
+        Actions::AddRemote { remote_name, url } => {
             let _ = get_all_remotes(&mut app);
-            let full_conn_str = format!("http://{}:{}", url, port.clone().unwrap_or("8000".to_string()));
+            let full_conn_str = format!("{}", url);
             match add_remote_config(&mut app, &RemoteConfig { name: remote_name.to_string(), base_url: full_conn_str, jwt: String::from("") }) {
                 Ok(_) => {},
                 Err(e) => println!("{}", e)

@@ -30,6 +30,7 @@ impl ApiClient {
             .timeout(Duration::from_secs(30))
             .pool_idle_timeout(Duration::from_secs(90))
             .pool_max_idle_per_host(10)
+            .use_native_tls()
             .build()?;
 
         Ok(Self { client, remote_config: RemoteConfig { base_url: base_url, name: remote_name, jwt: jwt.unwrap_or("no jwt".to_string()) } })
