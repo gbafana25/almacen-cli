@@ -136,6 +136,7 @@ pub async fn get_vaults(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyho
     match apiclient.get_vaults().await {
         Ok(vault_response) => {
             app.client_state.vault_ids.clear();
+            app.client_state.vaults.clear();
             for vault in &vault_response {
                 match app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: vec![] }) {
                     Ok(_) => {},
