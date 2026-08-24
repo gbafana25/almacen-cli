@@ -57,7 +57,7 @@ async fn main() {
     let _ = app.get_password();
     
     let _ = get_all_remotes(&mut app);
-    match add_remote_config(&mut app, &RemoteConfig { name: String::from("local"), base_url: String::from("http://localhost:8000"), jwt: String::from("") }) {
+    match add_remote_config(&mut app, &RemoteConfig { name: String::from("local"), base_url: String::from("http://localhost:8080"), jwt: String::from("") }) {
         Ok(_) => {},
         Err(e) => println!("{}", e)
     }
@@ -226,7 +226,6 @@ async fn main() {
             let mut terminal = Tui::new(&mut app, &mut apiclient).unwrap();
             let mut term_object = ratatui::init();
             terminal.run(&mut term_object).await.unwrap();
-            //TuiModule::default().run(&mut terminal, &mut app, &mut apiclient, &mut clipboard_handler).await.unwrap();
             
         }
     }
