@@ -219,7 +219,7 @@ async fn main() {
             println!("Secret (base64): {}", BASE64_STANDARD.encode(app.client_state.auth_state.shared_secret.to_vec()));
         },
         Actions::SetSecret { shared_secret } => {
-            let _ = app.set_shared_secret(shared_secret.as_bytes().to_vec());
+            let _ = app.set_shared_secret(BASE64_STANDARD.decode(shared_secret).unwrap());
             let _ = app.get_shared_secret();
         }
         Actions::Tui => {
