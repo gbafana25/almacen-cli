@@ -82,8 +82,8 @@ impl ClientState {
 }
 
 impl AppConfig {
-    pub fn new() -> anyhow::Result<Self> {
-        let db = Database::create("my_db.redb")?;
+    pub fn new(db_path: &str) -> anyhow::Result<Self> {
+        let db = Database::create(db_path)?;
         Ok(AppConfig { db, client_state: ClientState::new()? })
     }
 

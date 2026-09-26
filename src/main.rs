@@ -1,4 +1,4 @@
-use std::{io::{self, Read}};
+use std::{env, io::{self, Read}};
 
 use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::AppConfig, tui::Tui};
 use crate::encryption::generate_password;
@@ -47,7 +47,7 @@ async fn main() {
     
     let mut clipboard_handler = ClipboardHandler::new(clipboard::SystemTypes::Linux).unwrap();
 
-    let mut app: AppConfig = AppConfig::new().unwrap();
+    let mut app: AppConfig = AppConfig::new(&env::var("ALMACEN_CONFIG").unwrap_or("local_data.redb".to_owned())).unwrap();
     
     let _ = app.get_device_id();
     let _ = app.get_jwt_token();
