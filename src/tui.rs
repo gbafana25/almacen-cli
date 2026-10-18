@@ -45,6 +45,7 @@ pub enum ActionResponse {
     SyncVaults(Vec<Vault>),
     SyncItems(Vec<DecryptedVaultItem>, Uuid),
     SyncRemotes(Vec<RemoteConfig>, RemoteConfig),
+    ResponseError(String), // error message
 }
 
 impl<'a> Tui<'a> {
@@ -104,13 +105,19 @@ impl<'a> Tui<'a> {
                             for (_index, v) in self.config.client_state.vaults.iter().enumerate() {
                                 vaults.push(Vault { vault_name: v.0.to_string(), vault_id: v.1.vault_id, vault_key: vec![] });
                             }
+                            
+                            self.current_screen = Menu::Vaults;
+                            self.vault_menu.screen_mode = crate::components::vault_menu::VaultScreenMode::Query;
+                            self.vault_menu.search_input.clear();
+                            self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
                         },
-                        Err(e) => println!("{}", e)
+                        Err(e) => {
+                            self.current_screen = Menu::Vaults;
+                            self.vault_menu.screen_mode = crate::components::vault_menu::VaultScreenMode::Error;
+                            self.vault_menu.update(&ActionResponse::ResponseError(e.to_string()))?;
+                        }
                     }
-                    self.current_screen = Menu::Vaults;
-                    self.vault_menu.screen_mode = crate::components::vault_menu::VaultScreenMode::Query;
-                    self.vault_menu.search_input.clear();
-                    self.vault_menu.update(&ActionResponse::SyncVaults(vaults))?;
+
                     
                 },
                 Action::GetItems(vault_id) => {

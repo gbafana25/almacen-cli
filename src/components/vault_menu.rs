@@ -20,6 +20,7 @@ pub enum VaultScreenMode {
     Create,
     Search,
     Edit,
+    Error,
 }
 
 #[derive(Default)]
@@ -70,6 +71,8 @@ impl Component for VaultMenu {
             if self.displayed_vaults.len() > 0 {
                 self.list_state.select(Some(0));
             }
+        } else if let ActionResponse::ResponseError(error_message) = message {
+            self.search_input = error_message.to_string();
         }
         Ok(())
     }
@@ -99,6 +102,10 @@ impl Component for VaultMenu {
         frame.render_stateful_widget(List::new(vaults).block(Block::bordered().title(title.left_aligned()).title_bottom(instructions.centered())).highlight_style(Style::new().bold()).highlight_symbol("> "), chunks[0], &mut self.list_state);
         if let VaultScreenMode::Search = self.screen_mode {
             frame.render_widget(Paragraph::new(self.search_input.clone().bold().yellow()).block(Block::bordered().yellow().border_set(border::THICK)), chunks[1]);
+        }
+
+        if let VaultScreenMode::Error = self.screen_mode {
+            frame.render_widget(Paragraph::new(self.search_input.clone().bold().red()).block(Block::bordered().red().border_set(border::THICK)), chunks[1]);
         }
         if let VaultScreenMode::Create | VaultScreenMode::Edit = self.screen_mode {
             // render create vault popup
@@ -155,7 +162,7 @@ impl Component for VaultMenu {
         let action = match event {
             Event::Key(key_event) if key_event.kind == KeyEventKind::Press => {
                 match self.screen_mode {
-                    VaultScreenMode::Query => {
+                    VaultScreenMode::Query | VaultScreenMode::Error => {
                         match key_event.code {
                             KeyCode::Char('v') => {
                                 self.screen_mode = VaultScreenMode::Query;
