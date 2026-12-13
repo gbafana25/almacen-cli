@@ -41,6 +41,5 @@ Options:
 
 ## TODO
 - test vault sync functionality
-- error message text for TUI
 - unit tests
 - reset terminal mode/settings on quit (currently `reset` is required to get the terminal back into a working state)

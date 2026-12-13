@@ -54,7 +54,7 @@ impl<'a> Tui<'a> {
     }
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
-        self.handle_action(vec![Action::GetVaults]).await.unwrap();
+        self.handle_action(vec![Action::Login, Action::GetVaults]).await.unwrap();
         terminal.draw( | frame | {
             let _ = self.vault_menu.draw(frame, frame.area());
         })?;
