@@ -4,6 +4,7 @@ use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{
 use crate::encryption::generate_password;
 use clap::{Parser, Subcommand};
 use base64::prelude::*;
+use log4rs::{Config, append::file::FileAppender, config::{Appender, Root}, encode::pattern::PatternEncoder};
 
 mod api;
 mod models;
@@ -47,6 +48,18 @@ async fn main() {
     
     let mut clipboard_handler = ClipboardHandler::new(clipboard::SystemTypes::Linux).unwrap();
 
+    let logpath = FileAppender::builder()
+        .encoder(Box::new(PatternEncoder::new("{d(%Y-%m-%d %H:%M:%S %Z)(local)} - {l} - {m}\n")))
+        .build(&env::var("ALMACEN_LOG").unwrap_or("log/almacen_output.log".to_owned())).unwrap();
+
+    let logconfig = Config::builder()
+        .appender(Appender::builder().build("logpath", Box::new(logpath)))
+        .build(Root::builder().appender("logpath").build(log::LevelFilter::Info)).unwrap();
+
+    log4rs::init_config(logconfig).unwrap();
+
+    log::info!("Loading AppConfig...");
+
     let mut app: AppConfig = AppConfig::new(&env::var("ALMACEN_CONFIG").unwrap_or("local_data.redb".to_owned())).unwrap();
     
     let _ = app.get_device_id();
@@ -55,7 +68,10 @@ async fn main() {
     let _ = app.get_shared_secret();
     let _ = app.get_account_key();
     let _ = app.get_password();
+
+    log::info!("Account info loaded");
     
+    log::info!("Loading remote configs");
     let _ = get_all_remotes(&mut app);
     match add_remote_config(&mut app, &RemoteConfig { name: String::from("local"), base_url: String::from("http://localhost:8080"), jwt: String::from("") }) {
         Ok(_) => {},

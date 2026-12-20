@@ -32,6 +32,10 @@ rand = { version = "0.10.1", features = ["std_rng"] }
 
 qr2term = "0.3.3"
 
+log4rs = "1.4.0"
+
+log = "0.4.35"
+
 [dependencies.uuid]
 version = "1.23.0"
 # Lets you generate random UUIDs
