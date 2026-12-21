@@ -61,6 +61,7 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
             match apiclient.signup(signup_req).await {
                 Ok(resp) => {
                     println!("Account created, user id: {}", resp.id);
+                    log::info!("Signup succeeded, user {} created", resp.id);
                     let _ = app.set_user_id(resp.id);
                     let _ = app.set_user_email(&resp.email);
                 },
@@ -76,9 +77,10 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
 
 pub async fn login(app: &mut AppConfig, email: &str, password: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
     let login_req = LoginRequest { email: String::from(email), password: String::from(password)};
-
+    log::info!("Starting login request...");
     match apiclient.login(login_req).await {
         Ok(_resp) => {
+            log::info!("Login successful, loading account data");
             let jwt = _resp.jwt.clone();
             app.set_user_email(email)?;
             app.set_password(password)?;
@@ -129,22 +131,31 @@ pub async fn create_vault(app: &mut AppConfig, vault_name: &str, apiclient: &mut
     let vault_response = apiclient.create_vault(vault_req).await?;
     app.set_vault(&vault_name.to_string(), Vault { vault_name: vault_response.name, vault_id: vault_response.id, vault_key: vec![] })?;
     app.get_vault(&vault_name.to_string())?;
+    log::info!("Vault {} created", vault_name);
     Ok(())
 }
 
 pub async fn get_vaults(app: &mut AppConfig, apiclient: &mut ApiClient) -> anyhow::Result<Vec<VaultResponse>> {
+    log::info!("Requesting user vaults...");
     match apiclient.get_vaults().await {
         Ok(vault_response) => {
+            log::info!("Sucessfully fetched vaults");
             app.client_state.vault_ids.clear();
             app.client_state.vaults.clear();
             for vault in &vault_response {
                 match app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: vec![] }) {
                     Ok(_) => {},
-                    Err(e) => println!("{}", e),
+                    Err(e) => {
+                        println!("{}", e);
+                        log::error!("Error setting vault {}: {}", vault.name, e);
+                    },
                 }
                 match app.get_vault(&vault.name) {
                     Ok(_) => {},
-                    Err(e) => println!("{}", e),
+                    Err(e) => {
+                        println!("{}", e);
+                        log::error!("Error refreshing vault {} data: {}", vault.name, e);
+                    },
                 }
                 app.client_state.vault_ids.push(vault.id);
             }
@@ -161,9 +172,13 @@ pub async fn get_vault(app: &mut AppConfig, vault_id: &Uuid, apiclient: &mut Api
         Ok(vault) => {
             app.set_vault(&vault.name, Vault { vault_name: vault.name.clone(), vault_id: vault.id, vault_key: vec![] })?;
             app.get_vault(&vault.name)?;
+            log::info!("Retreived vault {}", vault.name);
             return Ok(vault);
         },
-        Err(e) => Err(e.into()),
+        Err(e) => {
+            log::error!("Error getting vault {}: {}", vault_id, e);
+            Err(e.into())
+        },
     }
 }
 
@@ -173,6 +188,8 @@ pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, api
     let _ = app.set_vault(&vault_response.name.clone(), Vault { vault_name: vault_response.name.clone(), vault_id: vault.vault_id, vault_key: vault.vault_key.to_vec() });
     let _ = app.get_vault(&vault_response.name);
     let _ = app.remove_vault(&vault.vault_name);
+
+    log::info!("Vault {} updated", vault.vault_name);
     Ok(())
 }
 
@@ -183,6 +200,8 @@ pub async fn create_vault_item(app: &mut AppConfig, vault_id: &Uuid, name: &str,
     let item_response = apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: *vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
     app.client_state.item_ids.insert(item_response.name, item_response.id);
     let _ = app.set_item_ids();
+
+    log::info!("Vault created: {} - {}", name, vault_id);
     Ok(())
 
 }
@@ -197,9 +216,13 @@ pub async fn get_vault_items(app: &mut AppConfig, vault_id: &Uuid, apiclient: &m
                 app.client_state.item_ids.insert(i.name.clone(), i.id);
             }
             app.set_item_ids()?;
+            log::info!("Successfully decrypted items for vault {}", vault_id);
             return Ok(decrypteditems);
         },
-        Err(e) => Err(e)
+        Err(e) => {
+            log::error!("Error decrypting items for vault {}: {}", vault_id, e);
+            Err(e)
+        }
     }
 }
 
@@ -208,12 +231,19 @@ pub async fn get_vault_item(app: &mut AppConfig, vault_item_id: &Uuid, apiclient
         Ok(item) => {
             match derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt) {
                 Ok(hash) => {
+                    log::info!("Successfully decrypted item: {} ({})", item.name, item.id);
                     return Ok(DecryptedVaultItem { id: item.id, name: item.name, content: String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &item.ciphertext, &item.nonce).unwrap()).unwrap() })
                 },
-                Err(e) => Err(e),
+                Err(e) => {
+                    log::error!("Error decrypting item {} ({}): {}", item.name, item.id, e);
+                    Err(e)
+                },
             }
         },
-        Err(e) => Err(e.into()),
+        Err(e) => {
+            log::error!("Error fetching item {}: {}", vault_item_id, e);
+            Err(e.into())
+        },
     }
 }
 
@@ -224,6 +254,7 @@ pub async fn update_vault_item(app: &mut AppConfig, vault_item_id: Uuid, name: &
     let updated_item = apiclient.update_item(EditVaultItemRequest { name: name.to_string(), encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string() }, vault_item_id).await?;
     app.client_state.item_ids.insert(updated_item.name, updated_item.id);
     let _ = app.set_item_ids();
+    log::info!("Successfully updated vault item {} ({}", name, vault_item_id);
     Ok(())
 
 }

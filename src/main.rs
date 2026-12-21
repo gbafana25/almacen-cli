@@ -89,22 +89,25 @@ async fn main() {
         Actions::Login { email, password } => {
             login(&mut app, email, password, &mut apiclient).await.expect("Error logging in");
             let _ = get_devices(&mut app, &mut apiclient).await;
-            println!("Device: {}", app.client_state.auth_state.device_id);
+            log::info!("Using device: {}", app.client_state.auth_state.device_id);
                
         },
         Actions::CreateVault { vault_name } => {
             create_vault(&mut app, vault_name, &mut apiclient).await.expect("Error creating vault");
+            log::info!("Vault created: {}", vault_name);
         },
         Actions::GetVaults => {
             get_vaults(&mut app, &mut apiclient).await.expect("Error getting vaults");
             for v in app.client_state.vaults {
                 println!("Vault: {} ({})", v.1.vault_name, v.1.vault_id);
+                log::info!("Vault retrieved: {} ({})", v.1.vault_name, v.1.vault_id);
             }
         },
         Actions::UpdateVault { new_vault_name, current_vault_name } => {
             let _ = get_vaults(&mut app, &mut apiclient).await;
             let vault_to_edit = app.client_state.vaults.get(current_vault_name).unwrap().clone();
             let _ = update_vault(&mut app, &new_vault_name, vault_to_edit.to_owned(), &mut apiclient).await;
+            log::info!("Vault {} updated", new_vault_name);
         },
         Actions::GetItems { vault_name} => {
             let _ = app.get_vault(vault_name);
@@ -114,6 +117,7 @@ async fn main() {
             get_vault(&mut app, &vault_id, &mut apiclient).await.expect("Failed to fetch vault info");
             let items = get_vault_items(&mut app, &vault_id, &mut apiclient).await.expect("Unable to fetch items");
             for i in items {
+                log::info!("Item retrieved: {}", i.name);
                 println!("Item: {} ({}), Content: {}", i.name, i.id, i.content);
             }
         },
@@ -123,6 +127,7 @@ async fn main() {
             let item_id = app.client_state.item_ids.get(item_name).unwrap().clone();
             let item = get_vault_item(&mut app, &item_id, &mut apiclient).await.expect("Error getting item");
             println!("{} ({}): {}", item.name, item.id, item.content);
+            log::info!("copying item to clipboard: {}", item.name);
             let _ = clipboard_handler.copy_to_clipboard(&item.content);
                
         },
@@ -143,6 +148,7 @@ async fn main() {
                 }
             };
             create_vault_item(&mut app, &vault_id, secret_name, &secret_data, &mut apiclient).await.unwrap();
+            log::info!("New item created: {}", secret_name);
         },
         Actions::UpdateItem { old_secret_name, new_secret_name, new_secret_content } => {
             let _ = app.get_item_ids();
@@ -158,6 +164,8 @@ async fn main() {
                     let _ = update_vault_item(&mut app, item_to_update.id, new_secret_name, &buffer, &mut apiclient).await.unwrap();
                 },
             }
+
+            log::info!("Item {} updated", new_secret_name);
             
         },
         Actions::AddRemote { remote_name, url } => {

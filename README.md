@@ -42,7 +42,6 @@ Options:
   - `ALMACEN_LOG`: log directory
 
 ## TODO
-- add logging statements to all service functions (core.rs)
 - test vault sync functionality
 - unit tests
 - reset terminal mode/settings on quit (currently `reset` is required to get the terminal back into a working state)
