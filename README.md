@@ -42,6 +42,7 @@ Options:
   - `ALMACEN_LOG`: log directory
 
 ## TODO
+- obscure password entry for cli `login` command
 - test vault sync functionality
 - unit tests
 - reset terminal mode/settings on quit (currently `reset` is required to get the terminal back into a working state)

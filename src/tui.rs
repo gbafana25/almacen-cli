@@ -2,7 +2,7 @@ use ratatui::{DefaultTerminal, crossterm::event::{self}};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
+use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, components::{Component, item_menu::ItemMenu, login_menu::LoginMenu, remote_source_menu::RemoteSourceMenu, vault_menu::VaultMenu}, core::{DecryptedVaultItem, create_vault, create_vault_item, get_all_remotes, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, update_vault, update_vault_item}, storage::{AppConfig, Vault}};
 
 pub struct Tui<'a> {
     config: &'a mut AppConfig,
@@ -12,6 +12,7 @@ pub struct Tui<'a> {
     vault_menu: VaultMenu,
     item_menu: ItemMenu,
     remote_source_menu: RemoteSourceMenu,
+    login_menu: LoginMenu,
     current_screen: Menu,
     
 }
@@ -22,6 +23,7 @@ pub enum Menu {
     Vaults,
     Items,
     Remotes,
+    Login,
 }
 
 #[derive(Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +39,7 @@ pub enum Action {
     EditItem(String, String, String),
     GetRemotes,
     SwitchRemote(String),
-    Login,
+    Login(String),
     Exit,
 }
 
@@ -50,13 +52,13 @@ pub enum ActionResponse {
 
 impl<'a> Tui<'a> {
     pub fn new(config: &'a mut AppConfig, apiclient: &'a mut ApiClient) -> anyhow::Result<Self> {
-        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Vaults, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new(), remote_source_menu: RemoteSourceMenu::new(), clipboard: ClipboardHandler::new(crate::clipboard::SystemTypes::Linux)? })
+        Ok( Self { config, exit: false, apiclient, current_screen: Menu::Login, vault_menu: VaultMenu::new(), item_menu: ItemMenu::new(), remote_source_menu: RemoteSourceMenu::new(), login_menu: LoginMenu::new(), clipboard: ClipboardHandler::new(crate::clipboard::SystemTypes::Linux)? })
     }
 
     pub async fn run(&mut self, terminal: &mut DefaultTerminal) -> anyhow::Result<()> {
-        self.handle_action(vec![Action::Login, Action::GetVaults]).await.unwrap();
+        
         terminal.draw( | frame | {
-            let _ = self.vault_menu.draw(frame, frame.area());
+            let _ = self.login_menu.draw(frame, frame.area());
         })?;
         while !self.exit {
             self.handle_events().await?;
@@ -64,7 +66,8 @@ impl<'a> Tui<'a> {
                 match self.current_screen {
                     Menu::Vaults => { let _ = self.vault_menu.draw(frame, frame.area()); },
                     Menu::Items => { let _ = self.item_menu.draw(frame, frame.area()); },
-                    Menu::Remotes => { let _ = self.remote_source_menu.draw(frame,frame.area()); }
+                    Menu::Remotes => { let _ = self.remote_source_menu.draw(frame,frame.area()); },
+                    Menu::Login => { let _ = self.login_menu.draw(frame, frame.area()); }
                 }
                 
             })?;
@@ -87,6 +90,11 @@ impl<'a> Tui<'a> {
             },
             Menu::Remotes => {
                 if let Some(action) = self.remote_source_menu.handle_events(event.clone())? {
+                    self.handle_action(action).await?;
+                }
+            },
+            Menu::Login => {
+                if let Some(action) = self.login_menu.handle_events(event.clone())? {
                     self.handle_action(action).await?;
                 }
             }
@@ -165,16 +173,14 @@ impl<'a> Tui<'a> {
                     self.current_screen = Menu::Remotes;
                     self.remote_source_menu.update(&ActionResponse::SyncRemotes(remote_vec, self.apiclient.remote_config.clone()))?;
                 },
-                Action::Login => {
+                Action::Login(password) => {
                     let _ = self.config.get_user_email();
-                    let _ = self.config.get_password();
                     let email = self.config.client_state.auth_state.user_email.clone();
-                    let password = self.config.client_state.auth_state.password.clone();
+                    //let password = self.config.client_state.auth_state.password.clone();
                     login(self.config, &email, &password, self.apiclient).await.expect("Error logging in");
                 }
                 Action::SwitchRemote(remote_name) => {
                     self.config.get_remote_configs()?;
-                    self.config.get_password()?;
                     let config = self.config.client_state.remote_configs.get(&remote_name).unwrap().clone();
                     set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, self.apiclient).await.expect("Unable to switch to remote");
                     self.config.set_active_remote(remote_name.to_string())?;

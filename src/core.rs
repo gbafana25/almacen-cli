@@ -47,31 +47,28 @@ pub async fn signup(app: &mut AppConfig, email: &str, password: &str, apiclient:
     }
 
     let salt = app.client_state.auth_state.salt.clone();
-    match derive_kek(password, &mut app.client_state.auth_state.shared_secret.to_vec(), &salt) {
-        Ok(hash) => {
-            let _ = app.get_account_key();
-            if app.client_state.auth_state.account_key.ciphertext.is_empty() {
-                let account_key = generate_account_key();
-                let _ = app.set_account_key(aes_encrypt(hash.as_bytes().to_vec(), account_key).unwrap());
-                let _ = app.get_account_key();
-            }
-            
-            let signup_account_key = &mut app.client_state.auth_state.account_key;
-            let signup_req = SignupRequest { email: String::from(email), password: String::from(password), account_key: signup_account_key.ciphertext.to_string(), acct_key_nonce: signup_account_key.nonce.to_string(), salt: BASE64_STANDARD.encode(salt.to_vec())};
-            match apiclient.signup(signup_req).await {
-                Ok(resp) => {
-                    println!("Account created, user id: {}", resp.id);
-                    log::info!("Signup succeeded, user {} created", resp.id);
-                    let _ = app.set_user_id(resp.id);
-                    let _ = app.set_user_email(&resp.email);
-                },
-                Err(e) => {
-                    println!("{}", e)
-                }
-            }
-        },
-        Err(e) => println!("{}", e)
+    let _ = app.get_password_hash();
+    let _ = app.get_account_key();
+    if app.client_state.auth_state.account_key.ciphertext.is_empty() {
+        let account_key = generate_account_key();
+        let _ = app.set_account_key(aes_encrypt(app.client_state.auth_state.password_hash.as_bytes().to_vec(), account_key).unwrap());
+        let _ = app.get_account_key();
     }
+    
+    let signup_account_key = &mut app.client_state.auth_state.account_key;
+    let signup_req = SignupRequest { email: String::from(email), password: String::from(password), account_key: signup_account_key.ciphertext.to_string(), acct_key_nonce: signup_account_key.nonce.to_string(), salt: BASE64_STANDARD.encode(salt.to_vec())};
+    match apiclient.signup(signup_req).await {
+        Ok(resp) => {
+            println!("Account created, user id: {}", resp.id);
+            log::info!("Signup succeeded, user {} created", resp.id);
+            let _ = app.set_user_id(resp.id);
+            let _ = app.set_user_email(&resp.email);
+        },
+        Err(e) => {
+            println!("{}", e)
+        }
+    }
+       
 
 }
 
@@ -83,7 +80,8 @@ pub async fn login(app: &mut AppConfig, email: &str, password: &str, apiclient: 
             log::info!("Login successful, loading account data");
             let jwt = _resp.jwt.clone();
             app.set_user_email(email)?;
-            app.set_password(password)?;
+            app.client_state.auth_state.password = Arc::new(password.to_owned());
+            
             app.set_salt(BASE64_STANDARD.decode(_resp.salt)?)?;
             app.set_account_key(EncryptedItem { ciphertext: Arc::new(_resp.account_key), nonce: Arc::new(_resp.acct_key_nonce) })?;
             app.set_user_id(_resp.id)?;
@@ -96,13 +94,10 @@ pub async fn login(app: &mut AppConfig, email: &str, password: &str, apiclient: 
             app.get_salt()?;
             app.get_user_id()?;
             app.get_account_key()?;
-
-            match derive_kek(&password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt.to_vec()) {
-                Ok(_hash) => {
-                    Ok(app.set_jwt_token(&_resp.jwt)?)
-                },
-                Err(e) => Err(e.into()),
-            }
+            app.set_password_hash(&mut derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt)?.as_str())?;
+            let _ = app.get_password_hash();
+            Ok(app.set_jwt_token(&_resp.jwt)?)
+     
             
         },
         Err(e) => Err(e.into())
@@ -194,8 +189,8 @@ pub async fn update_vault(app: &mut AppConfig, new_name: &str, vault: Vault, api
 }
 
 pub async fn create_vault_item(app: &mut AppConfig, vault_id: &Uuid, name: &str, content: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
-    let hash = derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
-    let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
+    let _ = app.get_password_hash();
+    let decrypted_key = aes_decrypt(app.client_state.auth_state.password_hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
     let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
     let item_response = apiclient.create_item(CreateVaultItemRequest { name: String::from(name), vault_id: *vault_id, encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string()}).await?;
     app.client_state.item_ids.insert(item_response.name, item_response.id);
@@ -208,37 +203,25 @@ pub async fn create_vault_item(app: &mut AppConfig, vault_id: &Uuid, name: &str,
 
 pub async fn get_vault_items(app: &mut AppConfig, vault_id: &Uuid, apiclient: &mut ApiClient) -> anyhow::Result<Vec<DecryptedVaultItem>> {
     let encrypted_vault_items = apiclient.get_items(*vault_id).await?;
-    match derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt) {
-        Ok(hash) => {
-            let mut decrypteditems: Vec<DecryptedVaultItem> = vec![];
-            for i in &encrypted_vault_items {
-                decrypteditems.push(DecryptedVaultItem { id: i.id, name: i.name.clone(), content: String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &i.ciphertext, &i.nonce).unwrap()).unwrap() });
-                app.client_state.item_ids.insert(i.name.clone(), i.id);
-            }
-            app.set_item_ids()?;
-            log::info!("Successfully decrypted items for vault {}", vault_id);
-            return Ok(decrypteditems);
-        },
-        Err(e) => {
-            log::error!("Error decrypting items for vault {}: {}", vault_id, e);
-            Err(e)
-        }
+    let _ = app.get_password_hash();
+    let mut decrypteditems: Vec<DecryptedVaultItem> = vec![];
+    for i in &encrypted_vault_items {
+        decrypteditems.push(DecryptedVaultItem { id: i.id, name: i.name.clone(), content: String::from_utf8(aes_decrypt(aes_decrypt(app.client_state.auth_state.password_hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &i.ciphertext, &i.nonce).unwrap()).unwrap() });
+        app.client_state.item_ids.insert(i.name.clone(), i.id);
     }
+    app.set_item_ids()?;
+    log::info!("Successfully decrypted items for vault {}", vault_id);
+    return Ok(decrypteditems);
+
+
 }
 
 pub async fn get_vault_item(app: &mut AppConfig, vault_item_id: &Uuid, apiclient: &mut ApiClient) -> anyhow::Result<DecryptedVaultItem> {
     match apiclient.get_item_by_id(vault_item_id).await {
         Ok(item) => {
-            match derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &app.client_state.auth_state.salt) {
-                Ok(hash) => {
-                    log::info!("Successfully decrypted item: {} ({})", item.name, item.id);
-                    return Ok(DecryptedVaultItem { id: item.id, name: item.name, content: String::from_utf8(aes_decrypt(aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &item.ciphertext, &item.nonce).unwrap()).unwrap() })
-                },
-                Err(e) => {
-                    log::error!("Error decrypting item {} ({}): {}", item.name, item.id, e);
-                    Err(e)
-                },
-            }
+            let _ = app.get_password_hash();
+            log::info!("Successfully decrypted item: {} ({})", item.name, item.id);
+                    return Ok(DecryptedVaultItem { id: item.id, name: item.name, content: String::from_utf8(aes_decrypt(aes_decrypt(app.client_state.auth_state.password_hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap(), &item.ciphertext, &item.nonce).unwrap()).unwrap() })
         },
         Err(e) => {
             log::error!("Error fetching item {}: {}", vault_item_id, e);
@@ -248,8 +231,8 @@ pub async fn get_vault_item(app: &mut AppConfig, vault_item_id: &Uuid, apiclient
 }
 
 pub async fn update_vault_item(app: &mut AppConfig, vault_item_id: Uuid, name: &str, content: &str, apiclient: &mut ApiClient) -> anyhow::Result<()> {
-    let hash = derive_kek(&app.client_state.auth_state.password, &mut app.client_state.auth_state.shared_secret.to_vec(), &mut app.client_state.auth_state.salt.to_vec())?;
-    let decrypted_key = aes_decrypt(hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
+    let _ = app.get_password_hash();
+    let decrypted_key = aes_decrypt(app.client_state.auth_state.password_hash.as_bytes().to_vec(), &app.client_state.auth_state.account_key.ciphertext, &app.client_state.auth_state.account_key.nonce).unwrap();
     let new_vault_item = aes_encrypt(decrypted_key, content.as_bytes().to_vec()).unwrap();
     let updated_item = apiclient.update_item(EditVaultItemRequest { name: name.to_string(), encrypted_item: new_vault_item.ciphertext.to_string(), nonce: new_vault_item.nonce.to_string() }, vault_item_id).await?;
     app.client_state.item_ids.insert(updated_item.name, updated_item.id);

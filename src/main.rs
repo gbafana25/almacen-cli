@@ -1,4 +1,4 @@
-use std::{env, io::{self, Read}};
+use std::{env, io::{self, Read, Write}};
 
 use crate::{api::{ApiClient, RemoteConfig}, clipboard::ClipboardHandler, core::{add_remote_config, create_device, create_vault, create_vault_item, get_all_remotes, get_devices, get_vault, get_vault_item, get_vault_items, get_vaults, login, set_current_remote, signup, update_vault, update_vault_item}, storage::AppConfig, tui::Tui};
 use crate::encryption::generate_password;
@@ -25,7 +25,7 @@ struct Args {
 #[derive(Subcommand, Debug)]
 enum Actions {
     Signup { email: String, password: String },
-    Login { email: String, password: String },
+    Login { email: String },
     CreateVault { vault_name: String },
     GetVaults,
     UpdateVault { new_vault_name: String, current_vault_name: String },
@@ -67,7 +67,6 @@ async fn main() {
     let _ = app.get_salt();
     let _ = app.get_shared_secret();
     let _ = app.get_account_key();
-    let _ = app.get_password();
 
     log::info!("Account info loaded");
     
@@ -86,8 +85,12 @@ async fn main() {
             let _ = login(&mut app, &email, &password, &mut apiclient).await;
             let _ = create_device(&mut app, "device_test1", &mut apiclient).await;
         },
-        Actions::Login { email, password } => {
-            login(&mut app, email, password, &mut apiclient).await.expect("Error logging in");
+        Actions::Login { email } => {
+            print!("Enter password: ");
+            io::stdout().flush().expect("Error flushing stdout");
+            let mut password_input = String::new();
+            let _ = io::stdin().read_line(&mut password_input).expect("Error reading password");
+            login(&mut app, email, password_input.trim(), &mut apiclient).await.expect("Error logging in");
             let _ = get_devices(&mut app, &mut apiclient).await;
             log::info!("Using device: {}", app.client_state.auth_state.device_id);
                
@@ -193,14 +196,12 @@ async fn main() {
         },
         Actions::SwitchRemote { remote_name } => {
             let _ = app.get_remote_configs();
-            let _ = app.get_password();
             let config = app.client_state.remote_configs.get(remote_name).unwrap().clone();
             set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient).await.expect("Unable to switch to remote");
             let _ = app.set_active_remote(remote_name.to_string()).expect("Unable to set active remote");
         },
         Actions::SyncVault { remote1, remote2, vault_name } => {
             let _ = app.get_remote_configs();
-            let _ = app.get_password();
             let config = app.client_state.remote_configs.get(remote1).unwrap().clone();
             set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient).await.unwrap();
      
@@ -216,7 +217,6 @@ async fn main() {
                     Ok(items) => {
                         // switch to remote2 and copy
                         let _ = app.get_remote_configs();
-                        let _ = app.get_password();
                         let config = app.client_state.remote_configs.get(remote2).unwrap().clone();
                         set_current_remote(RemoteConfig { name: config.name, base_url: config.base_url, jwt: config.jwt }, &mut apiclient).await.expect("Unable to switch to remote");
                         let _ = app.set_active_remote(remote2.to_string()).expect("Unable to set active remote");

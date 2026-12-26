@@ -192,7 +192,7 @@ impl Component for VaultMenu {
                                 return Ok(None)
                             },
                             KeyCode::Char('l') => {
-                                return Ok(Some(vec![Action::Login]))
+                                return Ok(None)
                             },
                             KeyCode::Enter => {
                                 return Ok(Some(vec![Action::GetItems(self.vault_info.get(self.list_state.selected().unwrap()).unwrap().vault_id)]))

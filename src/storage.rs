@@ -24,6 +24,7 @@ pub struct AuthState {
     pub device_id: Uuid,
     pub shared_secret: Arc<Vec<u8>>,
     pub jwt: Arc<String>,
+    pub password_hash: Arc<String>,
     pub password: Arc<String>,
 }
 
@@ -70,6 +71,7 @@ impl AuthState {
             device_id: Uuid::new_v4(), 
             shared_secret: Arc::new(vec![]),
             jwt: Arc::new(String::from("")),
+            password_hash: Arc::new(String::from("")),
             password: Arc::new(String::from("")),
         })
     }
@@ -237,13 +239,19 @@ impl AppConfig {
         Ok(())
     }
 
-    pub fn set_password(&self, password: &str) -> anyhow::Result<()> {
-        self.write_string_value("password", password)?;
+    pub fn set_password_hash(&mut self, hash: &str) -> anyhow::Result<()> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(TABLE)?;
+            table.insert("password_hash", hash)?;
+        }
+        write_txn.commit()?;
+        self.client_state.auth_state.password_hash = Arc::from(hash.to_string());
         Ok(())
     }
 
-    pub fn get_password(&mut self) -> anyhow::Result<()> {
-        self.client_state.auth_state.password = self.read_value("password")?.into();
+    pub fn get_password_hash(&mut self) -> anyhow::Result<()> {
+        self.client_state.auth_state.password_hash = Arc::from(self.read_value("password_hash")?);
         Ok(())
     }
 
